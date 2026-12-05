@@ -1,8 +1,8 @@
 {
-  "name": "futari-no-meikyu",
+  "name": "maze.0",
   "version": "1.0.0",
   "private": true,
-  "description": "ふたりの迷宮 — 一人称・協力型の迷宮脱出ゲーム（オンライン対応）",
+  "description": "maze.0 — 一人称・協力型の迷宮脱出ゲーム（オンライン対応）",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

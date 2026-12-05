@@ -1,4 +1,4 @@
-// ふたりの迷宮 — オンライン協力用サーバー
+// maze.0 — オンライン協力用サーバー
 // 起動: npm install && npm start   （PORT 環境変数で待ち受けポートを変更、既定 8080）
 // 各プレイヤーは自分の動きを送り、仕掛け（板・扉・鍵・レバー・クリア判定）はサーバーの World が判定して配信する。
 const http = require('http');
@@ -104,4 +104,4 @@ setInterval(() => {
   wss.clients.forEach(ws => { if (!ws.alive) return ws.terminate(); ws.alive = false; ws.ping(); });
 }, 30000);
 
-server.listen(PORT, () => console.log(`ふたりの迷宮サーバー起動: http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`maze.0 サーバー起動: http://localhost:${PORT}`));
