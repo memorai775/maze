@@ -11,10 +11,9 @@
 /* VOICE: 張り詰めた探索。短く言い切る、硬質な文体。
    IDEA: ランタンの灯りだけが頼りの、古い石造りの地下迷宮。跳んで、乗って、支え合う。
    PICTURE: 実写寄りの3D一人称ビュー（石・木・鉄の質感、ランタンの光と影）を大きく1画面で。相方とはオンラインでつながる。
-   COLOUR and TYPE: 苔むした深緑の石 + 朱のあか + 水色のあお + 金の仕掛け / 見出し Shippori Mincho B1 + 本文 Noto Sans JP。角は小さく。
+   COLOUR and TYPE: 暗い配色に固定。文字は灰がかった生成り色で光らせない。苔むした深緑の石 + 朱のあか + 水色のあお + 金の仕掛け / 見出し Shippori Mincho B1 + 本文 Noto Sans JP。角は小さく。
    LAYOUT: 上に題とステージ名、中央に大きな視点、その下に記録・操作・仕掛け・ステージ選択。 */
-:root{color-scheme:light dark;--bg:light-dark(#e9e4d6,#101613);--panel:light-dark(#f7f3e8,#18211d);--ink:light-dark(#1d2420,#e8eee6);--mute:light-dark(#5d675f,#9fb0a5);--line:light-dark(#d3ccb8,#2a3731);--red:#ff5a3c;--blue:#35b4ff;--gold:#e8b93c}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#0c0e0d;--panel:#151816;--ink:#b9b3a6;--mute:#6f6b62;--line:#262a27;--red:#a8432f;--blue:#3f7499;--gold:#94742c;--txt-red:#b4513c;--txt-blue:#4f83a6}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 "Noto Sans JP",system-ui,sans-serif;letter-spacing:.02em;overflow-x:clip}
 header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding:18px max(4vw,14px) 8px;max-width:1240px;margin:auto}
@@ -29,10 +28,10 @@ h1 .a{color:var(--red)}h1 .b{color:var(--blue)}
 .view{position:relative;aspect-ratio:16/9;border-radius:3px;overflow:hidden}
 .view.r{box-shadow:0 0 0 3px var(--red)}.view.b{box-shadow:0 0 0 3px var(--blue)}
 .view[hidden]{display:none}
-.tag{position:absolute;left:12px;top:9px;font-weight:700;font-size:14px;letter-spacing:.1em;color:#fff;text-shadow:0 1px 3px #000;display:flex;gap:8px;align-items:center}
+.tag{position:absolute;left:12px;top:9px;font-weight:700;font-size:14px;letter-spacing:.1em;color:#cbc4b5;text-shadow:0 1px 3px #000;display:flex;gap:8px;align-items:center}
 .tag i{font-style:normal;width:12px;height:12px;border-radius:50%;display:inline-block}
 .map{position:absolute;right:8px;top:8px;max-width:34%;height:auto;border-radius:6px}
-.msg{position:absolute;left:50%;bottom:12px;transform:translate(-50%,6px);background:#000c;color:#fff;padding:6px 16px;border-radius:2px;font-size:14px;letter-spacing:.05em;opacity:0;transition:.2s;pointer-events:none;width:max-content;max-width:94%;text-align:center}
+.msg{position:absolute;left:50%;bottom:12px;transform:translate(-50%,6px);background:#000d;color:#c4bdae;padding:6px 16px;border-radius:2px;font-size:14px;letter-spacing:.05em;opacity:0;transition:.2s;pointer-events:none;width:max-content;max-width:94%;text-align:center}
 .msg.show{opacity:1;transform:translate(-50%,0)}
 .cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff8}
 .hint{margin:10px 2px 0;color:var(--mute);font-size:15px;min-height:1.6em}
@@ -44,7 +43,8 @@ h1 .a{color:var(--red)}h1 .b{color:var(--blue)}
 button{font:inherit;font-weight:700;font-size:14px;letter-spacing:.06em;min-height:44px;border-radius:3px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;padding:6px 10px}
 button:hover{border-color:var(--mute)}button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
-button.primary{background:var(--gold);border-color:var(--gold);color:#241a00}
+button.primary{background:var(--gold);border-color:var(--gold);color:#1a1408}
+h1 .a{color:var(--txt-red)}h1 .b{color:var(--txt-blue)}
 .keys{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:14px;align-items:center}
 .dot{width:12px;height:12px;border-radius:50%;display:inline-block;vertical-align:-1px;margin-right:6px}
 kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:3px 5px;background:var(--bg);white-space:nowrap}
@@ -1099,9 +1099,9 @@ function setLayout() {
   $('netbar').classList.toggle('show', on && mode === 'online');
   $('solobar').classList.toggle('show', on && mode === 'solo');
   $('padSwap').hidden = mode !== 'solo';
-  $('soloWho').textContent = on ? NAMES[me] : ''; $('soloWho').style.color = on ? PCOL[me] : '';
+  $('soloWho').textContent = on ? NAMES[me] : ''; $('soloWho').style.color = on ? (me ? 'var(--txt-blue)' : 'var(--txt-red)') : '';
   $('youAre').textContent = on ? `担当：${NAMES[me]}` : '';
-  $('youAre').style.color = on ? PCOL[me] : '';
+  $('youAre').style.color = on ? (me ? 'var(--txt-blue)' : 'var(--txt-red)') : '';
   keysHelp();
 }
 function begin(m, role, n, code) {
