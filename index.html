@@ -100,6 +100,12 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
     <button id="copyBtn">招待リンクをコピー</button>
     <button id="leaveBtn">ロビーに戻る</button>
   </div>
+  <div class="netbar" id="solobar">
+    <span>ひとりで遊ぶ</span>
+    <span>操作中 <b id="soloWho" style="font-size:20px">あか</b></span>
+    <button id="swapBtn">交代する（<kbd>Tab</kbd>/<kbd>Q</kbd>）</button>
+    <button id="leaveBtn2">ロビーに戻る</button>
+  </div>
   <div class="game" id="game">
     <canvas id="gl"></canvas>
     <div class="view" id="view"><div class="cross"></div><canvas class="map" id="map" width="10" height="10"></canvas>
@@ -110,6 +116,9 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
       <button class="primary" id="createBtn" disabled>部屋を作る</button>
       <div class="row"><input id="codeIn" maxlength="4" placeholder="コード4文字" autocomplete="off" aria-label="部屋コード"><button id="joinBtn" disabled>部屋に入る</button></div>
       <p id="netNote">部屋を作るとコードが出る。相方はそのコードで入る。それぞれ自分の画面で、自分の目線だけが見える。</p>
+      <hr style="border:0;border-top:1px solid var(--line);margin:2px 0">
+      <button id="soloBtn" disabled>ひとりで遊ぶ</button>
+      <p>あかとあおを切り替えながら進む。動かしていない方はその場で待つので、板に立たせたり、しゃがませて踏み台にしたりできる。</p>
       <div class="err" id="lobbyErr" role="alert">3Dの準備中…</div>
     </div></div>
     <div class="clear" id="clear"><div>
@@ -122,7 +131,7 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
   <div class="pads">
     <div class="pad" id="pad">
       <button data-k="l">↺<br>左</button><button data-k="f">▲<br>前</button><button data-k="r">↻<br>右</button><button data-k="j">ジャンプ</button>
-      <button data-k="c">しゃがむ</button><button data-k="b">▼<br>後</button>
+      <button data-k="c">しゃがむ</button><button data-k="b">▼<br>後</button><button data-k="s" id="padSwap" style="grid-column:span 2" hidden>交代</button>
     </div>
   </div>
   <div class="below">
@@ -924,7 +933,9 @@ const shownP = [null, null];
 const inputs = [0, 1].map(() => ({ fwd: 0, strafe: 0, turn: 0, jump: false, crouch: false }));
 let seen = [null, null], tipIdx = 0;
 const shown = () => mode && me >= 0 ? [me] : [];
-const controlled = shown;
+// ひとりで遊ぶときは、ふたりとも自分の端末で動かす（操作していない方は待機）
+const controlled = () => mode === 'solo' ? [0, 1] : shown();
+const restCrouch = [false, false];
 
 function applySnap(s, online) {
   if (!level || s.li !== level.li) buildLevel(s.li);
@@ -937,6 +948,8 @@ function applySnap(s, online) {
     for (const i of controlled()) bodies[i] = mkBody(L, i);
     [0, 1].forEach(i => { shownP[i] = controlled().includes(i) ? bodies[i] : Object.assign({}, s.pl[i]); });
     seen = [new Uint8Array(L.w * L.h), new Uint8Array(L.w * L.h)];
+    if (mode === 'solo') seen[1] = seen[0];
+    restCrouch[0] = restCrouch[1] = false;
     lastEv = s.ev.length ? s.ev[s.ev.length - 1].id : 0; tipIdx = 0;
     $('stage').textContent = 'ステージ ' + (s.li + 1);
     const sm = document.createElement('small'); sm.textContent = L.name; $('stage').append(sm);
@@ -945,7 +958,7 @@ function applySnap(s, online) {
   }
   for (const e of s.ev) {
     if (e.id <= lastEv) continue;
-    if (e.text) { if (e.to === -1) shown().forEach(w => say(w, e.text)); else if (shown().includes(e.to)) say(e.to, e.text); }
+    if (e.text) { if (e.to === -1) shown().forEach(w => say(w, e.text)); else if (shown().includes(e.to) || mode === 'solo') say(e.to, e.text); }
   }
   if (s.ev.length) lastEv = Math.max(lastEv, s.ev[s.ev.length - 1].id);
   if (online) [0, 1].forEach(i => $('on' + i).classList.toggle('on', !!online[i]));
@@ -968,7 +981,7 @@ function renderLevels() {
     `<button class="${snap && i === snap.li ? 'on' : ''} ${save.done[i] ? 'done' : ''}" data-i="${i}" aria-label="ステージ${i + 1} ${lv.name}">${i + 1}</button>`).join('');
 }
 function say(who, text) {
-  if (who !== me) return;
+  if (who !== me && mode !== 'solo') return;
   const t = $('msg'); t.textContent = text; t.classList.add('show');
   clearTimeout(say.h); say.h = setTimeout(() => t.classList.remove('show'), 2600);
 }
@@ -997,7 +1010,8 @@ function keysHelp() {
     ? `<span><span class="dot" style="background:${PCOL[me]}"></span>${NAMES[me]}</span><span><kbd>W</kbd><kbd>S</kbd>前後 <kbd>A</kbd><kbd>D</kbd>横 <kbd>←</kbd><kbd>→</kbd>向き</span>
        <span>動作</span><span><kbd>Space</kbd>ジャンプ <kbd>Shift</kbd>/<kbd>C</kbd>しゃがむ</span>
        <span>視点</span><span>画面をクリックするとマウスで見回せる（<kbd>Esc</kbd>で解除）</span>
-       <span>その他</span><span><kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>`
+       <span>その他</span><span><kbd>R</kbd>やり直し <kbd>H</kbd>ヒント <kbd>M</kbd>地図</span>
+       ${mode === 'solo' ? '<span>交代</span><span><kbd>Tab</kbd>/<kbd>Q</kbd> あかとあおを切り替え。しゃがんだまま交代すると、しゃがんだまま待つ</span>' : ''}`
     : `<span>移動</span><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> と <kbd>←</kbd><kbd>→</kbd>（向き）</span>
        <span>動作</span><span><kbd>Space</kbd>ジャンプ <kbd>Shift</kbd>/<kbd>C</kbd>しゃがむ</span>
        <span>視点</span><span>部屋に入ったあと、画面をクリックするとマウスで見回せる</span>`;
@@ -1015,7 +1029,18 @@ function readKeys() {
       strafe: k('KeyD') - k('KeyA'), turn: Math.sign(k('ArrowLeft') - k('ArrowRight') + (p.l ? 1 : 0) - (p.r ? 1 : 0)),
       crouch: !!(k('ShiftLeft') || k('ShiftRight') || k('KeyC') || p.c),
     });
+    if (mode === 'solo') Object.assign(inputs[1 - me], { fwd: 0, strafe: 0, turn: 0, jump: false, crouch: restCrouch[1 - me] });
   }
+}
+// ひとりで遊ぶ：操作するキャラクターを交代
+function swap() {
+  if (mode !== 'solo' || !bodies[0] || !bodies[1]) return;
+  restCrouch[me] = !!inputs[me].crouch;
+  bodies[1 - me].pitch = bodies[1 - me].pitch || 0;
+  me = 1 - me; restCrouch[me] = false;
+  for (const k in padHeld) padHeld[k] = false;
+  setLayout();
+  say(me, `${NAMES[me]}に交代${restCrouch[1 - me] ? `（${NAMES[1 - me]}はしゃがんで待つ）` : ''}`);
 }
 addEventListener('keydown', e => {
   if (!mode || (e.target.closest && e.target.closest('input'))) return;
@@ -1025,6 +1050,7 @@ addEventListener('keydown', e => {
   const enter = e.code === 'Enter' || e.code === 'NumpadEnter';
   if (enter && snap && snap.cleared) { e.preventDefault(); act('next'); return; }
   if (e.code === 'Space' && me >= 0) inputs[me].jump = true;
+  if ((e.code === 'Tab' || e.code === 'KeyQ') && mode === 'solo') { e.preventDefault(); swap(); }
   if (e.code === 'KeyR') act('reset');
   if (e.code === 'KeyH') hint();
   if (e.code === 'KeyM') showMap = !showMap;
@@ -1036,18 +1062,18 @@ addEventListener('blur', () => held.clear());
   pad.addEventListener('pointerdown', e => {
     const b = e.target.closest('button'); if (!b || me < 0) return; e.preventDefault();
     try { b.setPointerCapture(e.pointerId); } catch (er) {}
-    const k = b.dataset.k; if (k === 'j') inputs[me].jump = true; else padHeld[k] = true;
+    const k = b.dataset.k; if (k === 'j') inputs[me].jump = true; else if (k === 's') swap(); else padHeld[k] = true;
   });
   const up = e => { const b = e.target.closest('button'); if (b) padHeld[b.dataset.k] = false; };
   pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
 }
 let showMap = true;
 $('game').addEventListener('click', e => {
-  if (mode !== 'online' || e.target.closest('button,input,.lobby,.clear')) return;
+  if (!mode || e.target.closest('button,input,.lobby,.clear')) return;
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (er) {}
 });
 addEventListener('mousemove', e => {
-  if (mode !== 'online' || document.pointerLockElement !== canvas || !bodies[me]) return;
+  if (!mode || document.pointerLockElement !== canvas || !bodies[me]) return;
   bodies[me].yaw -= e.movementX * .0025;
   bodies[me].pitch = Math.max(-1.2, Math.min(1.2, bodies[me].pitch - e.movementY * .0022));
 });
@@ -1070,7 +1096,10 @@ function setLayout() {
   $('view').className = 'view' + (on ? (me ? ' b' : ' r') : '');
   $('pad').className = 'pad' + (on ? (me ? ' b' : ' r') : '');
   $('tag').innerHTML = on ? `<i style="background:${PCOL[me]}"></i>${NAMES[me]} の視点` : '';
-  $('netbar').classList.toggle('show', on);
+  $('netbar').classList.toggle('show', on && mode === 'online');
+  $('solobar').classList.toggle('show', on && mode === 'solo');
+  $('padSwap').hidden = mode !== 'solo';
+  $('soloWho').textContent = on ? NAMES[me] : ''; $('soloWho').style.color = on ? PCOL[me] : '';
   $('youAre').textContent = on ? `あなたは「${NAMES[me]}」` : '';
   $('youAre').style.color = on ? PCOL[me] : '';
   keysHelp();
@@ -1091,6 +1120,16 @@ function toLobby(msg) {
   $('clear').classList.remove('show');
 }
 $('leaveBtn').onclick = () => toLobby();
+$('leaveBtn2').onclick = () => toLobby();
+$('swapBtn').onclick = () => swap();
+// ひとりで遊ぶ：このページが仕掛けの判定役
+let soloWorld = null;
+$('soloBtn').onclick = () => {
+  soloWorld = new M.World(0);
+  begin('solo', 0, { act(a) { soloWorld.act(me, a); applySnap(soloWorld.snapshot(Date.now())); }, leave() { soloWorld = null; } });
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  applySnap(soloWorld.snapshot(Date.now()));
+};
 $('copyBtn').onclick = async () => {
   const url = location.href.split('#')[0] + '#room-' + $('code').textContent;
   try { await navigator.clipboard.writeText(url); $('copyBtn').textContent = 'コピーしました'; }
@@ -1100,6 +1139,12 @@ $('copyBtn').onclick = async () => {
 
 let lastSend = 0;
 function syncOut(now) {
+  if (mode === 'solo' && soloWorld) {
+    const v = soloWorld.ver, t = Date.now();
+    [0, 1].forEach(i => bodies[i] && soloWorld.setPlayer(i, bodies[i], t));
+    if (soloWorld.ver !== v || now - lastSend > 100) { lastSend = now; applySnap(soloWorld.snapshot(t)); }
+    return;
+  }
   if (mode === 'online' && net && bodies[me] && now - lastSend > 66) {
     lastSend = now; const b = bodies[me];
     net.pos({ x: b.x, y: b.y, z: b.z, yaw: b.yaw, cr: b.cr, mv: b.mv, air: b.air });
@@ -1367,7 +1412,7 @@ try {
   buildTextures();
   buildLevel(0);
   renderLevels();
-  $('lobbyErr').textContent = '';
+  $('lobbyErr').textContent = ''; $('soloBtn').disabled = false;
   $('stage').textContent = 'ステージ 1'; { const sm = document.createElement('small'); sm.textContent = M.LEVELS[0].name; $('stage').append(sm); }
   initOnline();
   keysHelp();
