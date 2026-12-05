@@ -69,12 +69,12 @@ wss.on('connection', ws => {
     if (m.t === 'join' && !ws.room) {
       const code = String(m.code || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
       const room = rooms.get(code);
-      if (!room) { send(ws, { t: 'error', msg: `部屋「${code}」は見つからない` }); return; }
+      if (!room) { send(ws, { t: 'error', msg: `部屋「${code}」は存在しない` }); return; }
       const role = room.players.indexOf(null);
-      if (role < 0) { send(ws, { t: 'error', msg: 'その部屋は満員です' }); return; }
+      if (role < 0) { send(ws, { t: 'error', msg: '満員のため入室できない' }); return; }
       room.players[role] = ws; ws.room = room; ws.role = role;
       send(ws, { t: 'joined', code, role });
-      room.game.say(-1, `${role === 0 ? 'あか' : 'あお'}が部屋に入った`);
+      room.game.say(-1, `${role === 0 ? 'あか' : 'あお'}が入室した`);
       broadcast(room);
       return;
     }
@@ -94,7 +94,7 @@ wss.on('connection', ws => {
     const room = ws.room; if (!room) return;
     room.players[ws.role] = null;
     if (room.players.every(p => !p)) { rooms.delete(room.code); return; }
-    room.game.say(-1, `${ws.role === 0 ? 'あか' : 'あお'}が切断した。同じコードで戻れます`);
+    room.game.say(-1, `${ws.role === 0 ? 'あか' : 'あお'}が切断した。同じコードで復帰できる`);
     broadcast(room);
   });
 });

@@ -16,12 +16,12 @@
   //  m  動く床（同じ列か行に続く穴の上を往復する）
   const LEVELS = [
     {
-      name: 'かわりばんこ',
-      hint: '板に乗っている間だけ、同じ印の扉が開く。ひとりでは通れない。',
+      name: '交代',
+      hint: '感圧板に乗っている間のみ、同じ印の扉が開く。一人では通過できない。',
       tips: [
-        'あかが左の部屋の X の板に乗り、あおが X の扉を通る。',
-        '真ん中の部屋で、あおが X の板に乗れば、あかも通れる。',
-        '同じように Y の扉も、ひとりが板に乗ってもうひとりを通す。',
+        'あかが左室の X 板に乗り、あおを X の扉から通す。',
+        '中央室では、あおが X 板に乗り、あかを通す。',
+        'Y の扉も同様。一人が板に乗り、もう一人を通す。',
       ],
       map: [
         '###################',
@@ -34,12 +34,12 @@
       ],
     },
     {
-      name: 'とびこえろ',
-      hint: '穴は助走をつけて跳ぶ。細い平均台は落ちないように。段差は跳び乗れる。',
+      name: '跳躍',
+      hint: '穴は助走をつけて跳び越える。平均台は踏み外すな。段差は跳び乗れる。',
       tips: [
-        '上の通路の X の板にあかが乗ると、下の通路の X の扉が開く。',
-        '先に出口の部屋に入ったあおが Y の板に乗れば、あかも入れる。',
-        '平均台の上ではゆっくり。落ちても直前の足場に戻るだけ。',
+        '上の通路の X 板にあかが乗ると、下の通路の X の扉が開く。',
+        '先に出口の部屋へ入ったあおが Y 板に乗れば、あかも入れる。',
+        '平均台では速度を落とせ。落下しても直前の足場から再開する。',
       ],
       map: [
         '####################',
@@ -50,12 +50,12 @@
       ],
     },
     {
-      name: 'ふみ台',
-      hint: '高い足場には、ひとりでは届かない。相方にしゃがんでもらい、背中に乗ろう。',
+      name: '踏み台',
+      hint: '高い足場には一人では届かない。相方を屈ませ、その背に乗れ。',
       tips: [
-        'あかが高い足場の手前でしゃがむ。あおがその背中に跳び乗る。',
-        'あかが立ち上がると、あおが持ち上がる。そこから高い足場へ跳ぶ。',
-        '向こうの部屋のレバーで下の柵が開く。帰り道は X の扉を開けてもらおう。',
+        'あかが高い足場の手前で屈む。あおがその背に跳び乗る。',
+        'あかが立ち上がれば、あおは持ち上がる。そこから高い足場へ跳ぶ。',
+        '奥の部屋のレバーで下の柵が開く。帰路は X の扉を開けてもらうこと。',
       ],
       map: [
         '#################',
@@ -70,12 +70,12 @@
       ],
     },
     {
-      name: '動く床',
-      hint: '大きな穴は跳べない。動く床が来るのを待って、タイミングよく乗ろう。',
+      name: '可動床',
+      hint: '大穴は跳び越えられない。可動床の到来を待ち、機を見て乗れ。',
       tips: [
-        'ひとりが X の板に乗り、もうひとりが X の扉の向こうへ。',
-        '動く床に乗って向こう岸へ。鍵とレバーを手に入れよう。',
-        'レバーで下の通路の柵が開く。鍵で出口の扉を開けて、ふたりで脱出。',
+        '一人が X 板に乗り、もう一人が X の扉の先へ進む。',
+        '可動床で対岸へ渡り、鍵とレバーを確保せよ。',
+        'レバーで下の通路の柵が開く。鍵で出口の扉を開け、二人で脱出せよ。',
       ],
       map: [
         '#####################',
@@ -91,11 +91,11 @@
     },
     {
       name: '大迷宮',
-      hint: 'これまでの仕掛けが全部ある。誰が何をするか、先に話し合おう。',
+      hint: 'すべての仕掛けが待ち受ける。役割を先に決めよ。',
       tips: [
-        'あかが X の板に乗り、あおを通す。あおは堀を跳ぶか平均台を渡り、Z の板に乗ってあかを通す。',
-        'ふたりで高い足場の前へ。踏み台で、ひとりが向こうの部屋へ。',
-        '動く床で鍵とレバーを取りに行こう。レバーで柵が開き、鍵で出口の扉が開く。',
+        'あかが X 板に乗り、あおを通す。あおは堀を跳ぶか平均台を渡り、Z 板に乗ってあかを通す。',
+        '二人で高い足場の前へ。踏み台を使い、一人が奥の部屋へ入る。',
+        '可動床で鍵とレバーを確保せよ。レバーで柵が、鍵で出口の扉が開く。',
       ],
       map: [
         '#######################',
@@ -202,9 +202,9 @@
     say(to, text) { this.ev.push({ id: ++this.evId, to, text }); if (this.ev.length > 6) this.ev.shift(); this.ver++; }
     act(who, a) {
       if (typeof a !== 'string') return;
-      if (a.startsWith('lv:')) { this.load(+a.slice(3)); this.say(-1, `ステージ${this.li + 1}「${this.L.name}」`); }
-      else if (a === 'next') { this.load((this.li + 1) % LEVELS.length); this.say(-1, `ステージ${this.li + 1}「${this.L.name}」`); }
-      else if (a === 'reset') { this.load(this.li); this.say(-1, `${NAMES[who]}がやり直しを選んだ`); }
+      if (a.startsWith('lv:')) { this.load(+a.slice(3)); this.say(-1, `第${this.li + 1}層「${this.L.name}」`); }
+      else if (a === 'next') { this.load((this.li + 1) % LEVELS.length); this.say(-1, `第${this.li + 1}層「${this.L.name}」`); }
+      else if (a === 'reset') { this.load(this.li); this.say(-1, `${NAMES[who]}がやり直しを選択した`); }
     }
     // プレイヤーの位置を受け取り、仕掛けを更新する
     setPlayer(who, p, now) {
@@ -225,9 +225,9 @@
         this.lastTile[who] = key;
         if (c === 'k') {
           const i = L.keys.findIndex(k => k.x === t.x && k.y === t.y);
-          if (!(this.got & (1 << i))) { this.got |= 1 << i; this.keys++; this.say(-1, `${NAMES[who]}が鍵を手に入れた！（ふたりで共有）`); }
+          if (!(this.got & (1 << i))) { this.got |= 1 << i; this.keys++; this.say(-1, `${NAMES[who]}が鍵を入手した（二人で共有）`); }
         }
-        if (c === 'l' && entered) { this.lever = !this.lever; this.say(-1, this.lever ? 'ガコン…どこかの柵が開いた' : 'ガコン…どこかの柵が閉じた'); }
+        if (c === 'l' && entered) { this.lever = !this.lever; this.say(-1, this.lever ? '──どこかで柵が開いた' : '──どこかで柵が閉じた'); }
         // 鍵の扉: 隣接して近づいたら開く
         L.doors.forEach((d, i) => {
           if (this.opened & (1 << i)) return;
@@ -235,11 +235,11 @@
           const near = (Math.abs(dx) < .5 && Math.abs(dz) < .78) || (Math.abs(dz) < .5 && Math.abs(dx) < .78);
           if (!near) return;
           if (this.keys > 0) { this.keys--; this.opened |= 1 << i; this.say(-1, `${NAMES[who]}が鍵で扉を開けた`); }
-          else if (now - this.lockMsg[who] > 4000) { this.lockMsg[who] = now; this.say(who, '鍵がかかっている。鍵を探そう'); }
+          else if (now - this.lockMsg[who] > 4000) { this.lockMsg[who] = now; this.say(who, '施錠されている。鍵が要る'); }
         });
       });
       if (!this.cleared && tiles.every(t => at(t) === 'E' && t.ground)) {
-        this.cleared = true; this.clearTime = now - this.t0; this.say(-1, '脱出成功！');
+        this.cleared = true; this.clearTime = now - this.t0; this.say(-1, '脱出成功');
       }
       const after = JSON.stringify([this.got, this.opened, this.keys, this.lever, this.held, this.cleared]);
       if (before !== after) this.ver++;
