@@ -152,6 +152,7 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
 <script type="module">
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 {
 const M = window.Maze, T = M.TILE, NAMES = M.NAMES;
 const $ = id => document.getElementById(id);
@@ -412,63 +413,229 @@ function updateLantern(lan, t, seed, dt, push) {
   return f;
 }
 
-// ---------- 人型アバター ----------
+// ---------- 人型アバター（探検家。布・革・ニットの質感、表情、装備つき） ----------
 const LOOK = [
-  { jacket: 0xc23a22, pants: 0x2b2a30, hair: 0x5a3320, scarf: 0xe8b020, skin: 0xe9b48f },
-  { jacket: 0x2a74c2, pants: 0x24272e, hair: 0x18181c, scarf: 0xdfe8ee, skin: 0xd9a57f, cap: 0x1d4f86 },
+  { name: 'あか', jacket: 0x8f2a17, jacket2: 0x5e1a0d, pants: 0x3d372c, scarf: 0xc0861a, hair: 0x4a2414, skin: 0xe0a882, boot: 0x3e2414, glove: 0x5a3820, pack: 0x5e4e33, iris: 0x6b3d1e, style: 'goggles' },
+  { name: 'あお', jacket: 0x1f5596, jacket2: 0x15386a, pants: 0x262a31, scarf: 0xb9bec2, hair: 0x18181c, skin: 0xd09a76, boot: 0x33251c, glove: 0x352a21, pack: 0x454f32, iris: 0x2f5e8a, style: 'beanie', hat: 0x24395c, pom: 0xc9ccd0 },
 ];
+const AVT = (() => {
+  const nz = noiseGen(41), nz2 = noiseGen(77);
+  const weave = makeTex(128, (u, v) => {
+    const over = (Math.floor(u * 32) + Math.floor(v * 32)) % 2, a = Math.sin(u * Math.PI * 64), b = Math.sin(v * Math.PI * 64);
+    const h = .5 + .22 * (over ? a : b) + nz(u, v, 8, 3) * .25, s = 160 + h * 55 + nz2(u, v, 4, 3) * 25;
+    return [s, s, s, h];
+  }, 2.2);
+  const leather = makeTex(128, (u, v) => {
+    const g = nz(u, v, 24, 3), cr = Math.abs(nz2(u, v, 6, 3) - .5) < .03 ? -.25 : 0, s = 150 + g * 80 + cr * 120;
+    return [s, s, s, g * .7 + cr];
+  }, 2.6);
+  const knit = makeTex(128, (u, v) => {
+    const rib = Math.abs(Math.sin(u * Math.PI * 24)), loop = Math.abs(Math.sin((v * 16 + Math.abs(((u * 24) % 1) - .5)) * Math.PI));
+    const h = rib * .6 + loop * .3 + nz(u, v, 16, 2) * .1, s = 120 + h * 100;
+    return [s, s, s, h];
+  }, 3);
+  weave.map.repeat.set(6, 4); weave.normalMap.repeat.set(6, 4);
+  leather.map.repeat.set(2, 2); leather.normalMap.repeat.set(2, 2);
+  knit.map.repeat.set(2, 1); knit.normalMap.repeat.set(2, 1);
+  return { weave, leather, knit };
+})();
 function avatar(i) {
-  const k = LOOK[i], mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: .85 });
-  const jacket = mat(k.jacket), pants = mat(k.pants), skin = new THREE.MeshStandardMaterial({ color: k.skin, roughness: .6 }), hair = mat(k.hair), boot = mat(0x2a1a10), scarf = mat(k.scarf);
-  const root = new THREE.Group(), hips = new THREE.Group(); root.add(hips);
-  const cap = (r, l, m) => new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 6, 12), m);
-  const torso = cap(.17, .36, jacket); torso.position.y = .33; torso.scale.set(1.15, 1, .75); hips.add(torso);
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(.175, .175, .06, 16), mat(0x3a2414)); belt.position.y = .1; belt.scale.set(1.1, 1, .8); hips.add(belt);
-  const neck = new THREE.Group(); neck.position.y = .62; hips.add(neck);
-  const sc = new THREE.Mesh(new THREE.TorusGeometry(.085, .045, 8, 16), scarf); sc.rotation.x = Math.PI / 2; sc.position.y = -.02; neck.add(sc);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(.115, 24, 18), skin); head.position.y = .14; head.scale.set(1, 1.12, 1.02); neck.add(head);
-  const hairM = new THREE.Mesh(new THREE.SphereGeometry(.124, 24, 14, 0, Math.PI * 2, 0, Math.PI * .55), hair); hairM.position.y = .16; hairM.rotation.x = .25; neck.add(hairM);
-  const back = new THREE.Mesh(new THREE.SphereGeometry(.12, 16, 10), hair); back.position.set(0, .12, .05); back.scale.set(1, 1, .8); neck.add(back);
-  if (k.cap) {
-    const capTop = new THREE.Mesh(new THREE.SphereGeometry(.128, 20, 10, 0, Math.PI * 2, 0, Math.PI * .5), mat(k.cap)); capTop.position.y = .19; neck.add(capTop);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(.1, .1, .015, 16, 1, false, Math.PI / 2, Math.PI), mat(k.cap)); brim.position.set(0, .2, -.08); brim.scale.set(1, 1, 1.2); neck.add(brim);
+  const k = LOOK[i];
+  const cloth = (c, t = AVT.weave) => new THREE.MeshPhysicalMaterial({ color: c, map: t.map, normalMap: t.normalMap, normalScale: new THREE.Vector2(.7, .7), roughness: .95, sheen: .2, sheenRoughness: .8, sheenColor: new THREE.Color(c) });
+  const leath = c => new THREE.MeshStandardMaterial({ color: c, map: AVT.leather.map, normalMap: AVT.leather.normalMap, roughness: .62, metalness: .05 });
+  const plain = (c, r = .8, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m });
+  const jacket = cloth(k.jacket), jacket2 = cloth(k.jacket2), pants = cloth(k.pants), scarf = cloth(k.scarf, AVT.knit), pack = cloth(k.pack);
+  const boot = leath(k.boot), glove = leath(k.glove), strap = leath(0x3a2616), sole = plain(0x1c1712, .95);
+  const skin = new THREE.MeshStandardMaterial({ color: new THREE.Color(k.skin).multiplyScalar(.85), roughness: .6 });
+  const hair = new THREE.MeshStandardMaterial({ color: k.hair, roughness: .7, metalness: .05 });
+  const brass = plain(0xa8823c, .35, .9);
+  const lathe = (pts, seg = 20) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  const M = (g, m, parent, p, r, s) => { const o = new THREE.Mesh(g, m); if (p) o.position.set(...p); if (r) o.rotation.set(...r); if (s) o.scale.set(...s); parent.add(o); return o; };
+  const G = (parent, p) => { const g = new THREE.Group(); if (p) g.position.set(...p); parent.add(g); return g; };
+
+  const root = new THREE.Group(), hips = G(root, [0, .95, 0]);
+  // 腰まわり（ズボン上部）
+  M(lathe([[0, -.2], [.12, -.2], [.145, -.12], [.15, -.02], [0, -.02]]), pants, hips, null, null, [1, 1, .74]);
+  // ---- 胴（上着） ----
+  const spine = G(hips, [0, .02, 0]), chest = G(spine);
+  const TP = [[0, -.17], [.152, -.17], [.158, -.09], [.143, 0], [.152, .1], [.172, .22], [.178, .32], [.168, .4], [.128, .46], [.07, .49], [0, .5]];
+  M(lathe(TP, 28), jacket, chest, null, null, [1, 1, .72]);
+  const rAt = y => { for (let n = 1; n < TP.length; n++) if (TP[n][1] >= y) { const [r0, y0] = TP[n - 1], [r1, y1] = TP[n]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0 || 1); } return 0; };
+  const front = (x, y, out = .004) => new THREE.Vector3(x, y, -Math.sqrt(Math.max(0, rAt(y) ** 2 - x * x)) * .72 - out);
+  // 前立て・ボタン・ポケット
+  M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-.16, -.05, .08, .2, .32, .42].map(y => front(0, y))), 20, .007, 6), jacket2, chest);
+  [-.08, .06, .19, .31].forEach(y => M(new THREE.SphereGeometry(.009, 8, 6), brass, chest, front(.018, y, .006).toArray()));
+  for (const s of [-1, 1]) {
+    const p = front(s * .085, .2, .006);
+    M(new THREE.BoxGeometry(.07, .065, .012), jacket2, chest, p.toArray(), [-.12, s * -.35, 0]);
+    M(new THREE.BoxGeometry(.074, .022, .016), jacket2, chest, [p.x, p.y + .035, p.z - .002], [-.12, s * -.35, 0]);
+    // 肩
+    M(new THREE.SphereGeometry(.066, 16, 12), jacket, chest, [s * .168, .405, 0], null, [1.05, .8, .9]);
   }
-  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.016, 8, 6), mat(0x111111)); e.position.set(s * .042, .15, -.105); neck.add(e); }
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(.018, 8, 6), skin); nose.position.set(0, .12, -.118); neck.add(nose);
-  const limb = (parent, x, y, len, m, r) => {
-    const g = new THREE.Group(); g.position.set(x, y, 0); parent.add(g);
-    const a = cap(r, len, m); a.position.y = -len / 2 - r * .6; g.add(a);
-    const g2 = new THREE.Group(); g2.position.y = -len - r * 1.2; g.add(g2);
-    return [g, g2];
-  };
-  const arms = [-1, 1].map(s => { const [sh, el] = limb(hips, s * .23, .52, .22, jacket, .055); const fa = cap(.048, .2, jacket); fa.position.y = -.13; el.add(fa); const hand = new THREE.Mesh(new THREE.SphereGeometry(.05, 10, 8), skin); hand.position.y = -.28; el.add(hand); return { sh, el }; });
-  const legs = [-1, 1].map(s => { const [hp, kn] = limb(hips, s * .1, 0, .3, pants, .075); const sh = cap(.065, .28, pants); sh.position.y = -.18; kn.add(sh); const b = new THREE.Mesh(new THREE.BoxGeometry(.11, .09, .24), boot); b.position.set(0, -.38, -.04); kn.add(b); return { hp, kn }; });
-  const lan = makeLantern(.85); lan.pivot.position.y = -.29; arms[1].el.add(lan.pivot);
+  // ベルト・バックル・ポーチ
+  M(new THREE.CylinderGeometry(.151, .151, .045, 28, 1, true), strap, chest, [0, -.005, 0], null, [1, 1, .73]);
+  M(new THREE.BoxGeometry(.045, .038, .012), brass, chest, [0, -.005, -.112]);
+  M(new THREE.BoxGeometry(.03, .022, .014), strap, chest, [0, -.005, -.114]);
+  M(new THREE.BoxGeometry(.065, .075, .045), strap, chest, [.13, -.05, -.05], [0, -.5, 0]);
+  M(new THREE.BoxGeometry(.068, .03, .05), leath(0x2e1d10), chest, [.13, -.02, -.05], [0, -.5, 0]);
+  // ---- 背負い袋（寝袋つき） ----
+  const bag = G(chest, [0, .24, .2]);
+  M(new RoundedBoxGeometry(.27, .32, .13, 4, .045), pack, bag, [0, -.01, 0]);
+  M(new RoundedBoxGeometry(.275, .11, .145, 3, .035), cloth(new THREE.Color(k.pack).multiplyScalar(.75).getHex()), bag, [0, .11, .004]);
+  M(new RoundedBoxGeometry(.15, .1, .04, 3, .015), pack, bag, [0, -.08, .075]);
+  for (const x of [-.07, .07]) { M(new THREE.BoxGeometry(.02, .12, .006), strap, bag, [x, .07, .078]); M(new THREE.BoxGeometry(.026, .018, .01), brass, bag, [x, .015, .08]); }
+  for (const x of [-1, 1]) M(new RoundedBoxGeometry(.045, .16, .08, 2, .015), pack, bag, [x * .155, -.05, 0]);
+  const roll = G(bag, [0, .21, -.005]);
+  M(new THREE.CylinderGeometry(.048, .048, .34, 18), cloth(0x6a7a5a), roll, null, [0, 0, Math.PI / 2]);
+  for (const x of [-.1, .1]) M(new THREE.TorusGeometry(.05, .006, 6, 18), strap, roll, [x, 0, 0], [0, Math.PI / 2, 0]);
+  // 肩ひも（胸の前→肩→背中）
+  for (const s of [-1, 1]) {
+    const pts = [front(s * .09, -.02, .008), front(s * .095, .15, .008), front(s * .1, .33, .008), new THREE.Vector3(s * .11, .47, -.02), new THREE.Vector3(s * .11, .46, .1), new THREE.Vector3(s * .1, .36, .14)];
+    M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .011, 5), strap, chest, null, null, [1, 1, 1]);
+    M(new THREE.BoxGeometry(.03, .022, .008), brass, chest, front(s * .093, .1, .015).toArray());
+  }
+  // ---- 首・頭 ----
+  const neck = G(chest, [0, .47, 0]);
+  M(new THREE.CylinderGeometry(.043, .05, .1, 14), skin, neck, [0, .03, 0]);
+  // マフラー（首に巻いて、端を前に垂らす）
+  M(new THREE.TorusGeometry(.064, .032, 10, 24), scarf, neck, [0, .005, -.005], [Math.PI / 2 + .12, 0, 0], [1.08, 1, 1]);
+  M(new THREE.SphereGeometry(.034, 12, 10), scarf, neck, [-.035, -.02, -.07], null, [1, 1.1, .8]);
+  const tails = G(neck, [-.035, -.03, -.08]);
+  const tailL = M(new THREE.BoxGeometry(.055, .2, .016), scarf, tails, [0, -.1, 0], [0, 0, .12]);
+  const tailR = M(new THREE.BoxGeometry(.05, .16, .016), scarf, tails, [.03, -.08, .012], [0, 0, -.1]);
+  for (const t of [tailL, tailR]) for (let f = 0; f < 4; f++) M(new THREE.BoxGeometry(.006, .03, .006), scarf, t, [-.018 + f * .012, -.11 + (t === tailR ? .02 : 0), 0]);
+  const head = G(neck, [0, .09, 0]);
+  M(new THREE.SphereGeometry(.104, 28, 22), skin, head, [0, .1, 0], null, [.94, 1.08, 1.02]);
+  M(new THREE.SphereGeometry(.076, 20, 14), skin, head, [0, .042, -.01], null, [.98, .85, 1]);
+  for (const s of [-1, 1]) {
+    M(new THREE.SphereGeometry(.024, 12, 10), skin, head, [s * .099, .09, .006], null, [.45, 1, .8]);
+  }
+  // 目（白目・虹彩・瞳・光）とまぶた
+  const eyes = [];
+  for (const s of [-1, 1]) {
+    const e = G(head, [s * .036, .112, -.098]);
+    M(new THREE.SphereGeometry(.0175, 14, 10), plain(0xf4efe8, .3), e, null, null, [1, .82, .55]);
+    M(new THREE.SphereGeometry(.0105, 12, 8), plain(k.iris, .25), e, [0, -.001, -.0075], null, [1, 1, .45]);
+    M(new THREE.SphereGeometry(.005, 8, 6), plain(0x080808, .2), e, [0, -.001, -.0108], null, [1, 1, .4]);
+    M(new THREE.SphereGeometry(.002, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), e, [.003, .003, -.0125]);
+    const lid = M(new THREE.SphereGeometry(.0185, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), skin, e, [0, .001, 0], [-.35, 0, 0], [1, .15, .7]);
+    eyes.push(lid);
+    M(new THREE.BoxGeometry(.034, .008, .01), hair, head, [s * .038, .137, -.103], [-.25, 0, s * -.12]);
+  }
+  M(new THREE.ConeGeometry(.016, .04, 10), skin, head, [0, .088, -.104], [-Math.PI / 2 + .35, 0, 0], [1, 1, .9]);
+  M(new THREE.SphereGeometry(.013, 10, 8), skin, head, [0, .074, -.113]);
+  M(new THREE.TorusGeometry(.016, .0035, 6, 14, Math.PI), plain(0x7a2e26, .6), head, [0, .056, -.102], [-.3, 0, Math.PI]);
+  // 髪
+  M(new THREE.SphereGeometry(.112, 24, 14, 0, Math.PI * 2, 0, Math.PI * .56), hair, head, [0, .118, .006], [.22, 0, 0], [.97, 1, 1.03]);
+  M(new THREE.SphereGeometry(.105, 18, 12), hair, head, [0, .1, .03], null, [.96, 1.02, .9]);
+  const tuft = (p, r, len, rad) => M(new THREE.ConeGeometry(rad, len, 8), hair, head, p, r);
+  if (k.style === 'goggles') {
+    // くせっ毛の前髪＋額のゴーグル
+    [[-.06, .19, -.07, .4, 0, .5], [-.02, .2, -.085, .55, 0, .1], [.025, .2, -.085, .55, 0, -.15], [.065, .19, -.07, .4, 0, -.5], [-.09, .15, -.04, .2, 0, 1], [.09, .15, -.04, .2, 0, -1]]
+      .forEach(([x, y, z, rx, ry, rz]) => tuft([x, y, z], [Math.PI - rx, ry, rz], .07, .026));
+    [[0, .22, .02, -.5], [.04, .21, .06, -.9], [-.05, .21, .05, -.8], [0, .17, .1, -1.6]].forEach(([x, y, z, rx]) => tuft([x, y, z], [rx, 0, x * 6], .08, .03));
+    M(new THREE.TorusGeometry(.108, .008, 6, 32), strap, head, [0, .17, .006], [Math.PI / 2 - .2, 0, 0], [1, 1.02, 1]);
+    for (const s of [-1, 1]) {
+      const gg = G(head, [s * .036, .19, -.098]); gg.rotation.x = -.55;
+      M(new THREE.CylinderGeometry(.024, .026, .018, 18), brass, gg, null, [Math.PI / 2, 0, 0]);
+      M(new THREE.CylinderGeometry(.019, .019, .004, 18), new THREE.MeshPhysicalMaterial({ color: 0x9fd6c8, roughness: .05, metalness: .2, clearcoat: 1, transparent: true, opacity: .7 }), gg, [0, 0, -.009], [Math.PI / 2, 0, 0]);
+    }
+  } else {
+    // ニット帽（折り返し＋ぼんぼり）
+    const hatM = cloth(k.hat, AVT.knit);
+    M(lathe([[.116, .13], [.119, .165], [.11, .205], [.088, .235], [.05, .252], [0, .257]], 28), hatM, head, null, [.12, 0, 0]);
+    M(new THREE.TorusGeometry(.113, .018, 10, 32), hatM, head, [0, .158, .012], [Math.PI / 2 - .14, 0, 0], [1, 1.06, 1.1]);
+    M(new THREE.IcosahedronGeometry(.032, 2), cloth(k.pom, AVT.knit), head, [0, .272, .04]);
+    [[-.055, .152, -.098, .25], [-.015, .15, -.104, .05], [.035, .151, -.101, -.15], [-.1, .1, -.03, .5], [.1, .1, -.03, -.5]].forEach(([x, y, z, rz]) => tuft([x, y, z], [Math.PI - .3, 0, rz], .04, .02));
+  }
+  // ---- 腕 ----
+  const arms = [-1, 1].map(s => {
+    const sh = G(chest, [s * .19, .4, 0]);
+    M(lathe([[0, .04], [.058, .02], [.057, -.1], [.05, -.25], [0, -.26]]), jacket, sh);
+    const el = G(sh, [0, -.25, 0]);
+    M(new THREE.SphereGeometry(.048, 12, 10), jacket, el);
+    M(new THREE.SphereGeometry(.035, 10, 8), jacket2, el, [0, 0, .03], null, [1, 1.2, .5]);
+    M(lathe([[0, .02], [.049, 0], [.047, -.12], [.041, -.19], [0, -.2]]), jacket, el);
+    M(new THREE.TorusGeometry(.04, .008, 8, 18), glove, el, [0, -.19, 0], [Math.PI / 2, 0, 0]);
+    const wr = G(el, [0, -.22, 0]);
+    M(new THREE.SphereGeometry(.04, 14, 10), glove, wr, [0, -.04, 0], null, [.85, 1.15, .55]);
+    for (let f = 0; f < 4; f++) {
+      const fg = G(wr, [-.022 + f * .015, -.085, -.004]); fg.rotation.x = .9;
+      M(new THREE.CapsuleGeometry(.0085, .03, 4, 8), glove, fg, [0, -.018, 0]);
+    }
+    const th = G(wr, [s * -.03, -.04, -.015]); th.rotation.set(.6, 0, s * .5);
+    M(new THREE.CapsuleGeometry(.009, .025, 4, 8), glove, th, [0, -.018, 0]);
+    return { sh, el, wr };
+  });
+  // ---- 脚 ----
+  const legs = [-1, 1].map(s => {
+    const hp = G(hips, [s * .085, -.06, 0]);
+    M(lathe([[0, .05], [.078, .03], [.083, -.08], [.072, -.25], [.058, -.4], [0, -.42]]), pants, hp);
+    const kn = G(hp, [0, -.41, 0]);
+    M(new THREE.SphereGeometry(.056, 12, 10), pants, kn);
+    M(new THREE.SphereGeometry(.046, 14, 10), leath(new THREE.Color(k.pants).multiplyScalar(.6).getHex()), kn, [0, -.02, -.04], null, [1, 1.3, .28]);
+    M(lathe([[0, .02], [.055, 0], [.057, -.1], [.05, -.25], [0, -.27]]), pants, kn);
+    const an = G(kn, [0, -.36, 0]);
+    M(lathe([[0, .11], [.06, .11], [.064, .09], [.056, 0], [.058, -.06], [0, -.06]], 18), boot, an);
+    M(new THREE.TorusGeometry(.061, .01, 6, 18), leath(new THREE.Color(k.boot).multiplyScalar(.75).getHex()), an, [0, .105, 0], [Math.PI / 2, 0, 0]);
+    M(new THREE.CapsuleGeometry(.05, .1, 6, 12), boot, an, [0, -.055, -.055], [Math.PI / 2, 0, 0], [1.05, 1, .78]);
+    M(new THREE.BoxGeometry(.1, .025, .24), sole, an, [0, -.1, -.045]);
+    for (let n = 0; n < 4; n++) M(new THREE.BoxGeometry(.04, .005, .006), plain(0xcbb48a, .9), an, [0, .07 - n * .028, -.057 - (n > 2 ? .01 : 0)], [0, 0, (n % 2 ? .3 : -.3)]);
+    return { hp, kn, an };
+  });
+  // ---- ランタン（右手） ----
+  const lan = makeLantern(.85); lan.pivot.position.set(0, -.07, -.01); arms[1].wr.add(lan.pivot);
   root.traverse(o => { if (o.isMesh || o.isSprite) o.layers.set(1 + i); if (o.isMesh && !lan.pivot.getObjectById(o.id)) o.receiveShadow = true; });
-  hips.position.y = .95;
-  return { root, hips, neck, arms, legs, lan, phase: 0, crouch: 0 };
+  return { root, hips, spine, chest, neck, head, arms, legs, lan, bag, tails, eyes, phase: 0, crouch: 0, mvS: 0, airS: 0, blink: 2 + i, seed: i * 3.7 };
 }
-function animateAvatar(A, dt, st) {
-  const sp = st.mv ? 1 : 0;
-  A.phase += dt * (st.cr ? 6 : 9) * sp;
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qs = new THREE.Quaternion(), _eu = new THREE.Euler();
+function animateAvatar(A, dt, st, now) {
+  const t = (now || 0) / 1000, mv = st.mv ? 1 : 0;
+  A.mvS += (mv - A.mvS) * Math.min(1, dt * 8);
+  A.airS += ((st.air ? 1 : 0) - A.airS) * Math.min(1, dt * 10);
   A.crouch += ((st.cr ? 1 : 0) - A.crouch) * Math.min(1, dt * 12);
-  const sw = Math.sin(A.phase) * .65 * sp, c = A.crouch, air = st.air ? 1 : 0;
-  A.hips.position.y = .95 - c * .42 - (sp ? Math.abs(Math.cos(A.phase)) * .03 : 0);
-  A.hips.rotation.x = -c * .35;
-  A.neck.rotation.x = c * .3;
+  A.phase += dt * (st.cr ? 6.5 : 9.5) * A.mvS;
+  const s = A.mvS, c = A.crouch, air = A.airS, ph = A.phase, sw = Math.sin(ph) * .55 * s * (1 - air);
+  const br = reduce ? 0 : Math.sin(t * 1.7 + A.seed);
+  // 体の上下・ひねり・前傾
+  A.hips.position.y = .95 - c * .36 - s * (1 - air) * Math.abs(Math.cos(ph)) * .035 + (1 - s) * br * .003;
+  A.hips.rotation.set(0, sw * .14, 0);
+  A.spine.rotation.set(-(.08 * s + c * .42 + air * .06), -sw * .3, Math.sin(ph) * .025 * s);
+  A.chest.scale.set(1 + br * .008, 1 + br * .006, 1 + br * .012);
+  A.neck.rotation.set(.05 * s + c * .3 + air * .05, sw * .15, 0);
+  A.head.rotation.set(reduce ? 0 : Math.sin(t * .6 + A.seed) * .04, reduce ? 0 : Math.sin(t * .37 + A.seed) * .12 * (1 - s), Math.sin(ph) * .03 * s);
+  // 脚：前へ振る＝正の回転。ひざは後ろへ曲げる＝負
   A.legs.forEach((l, j) => {
-    const s = j ? -1 : 1;
-    l.hp.rotation.x = s * sw * (1 - air) - c * 1.15 - air * .6 * (j ? 1 : .3);
-    l.kn.rotation.x = Math.max(0, -s * sw * .9) * (1 - air) + c * 1.8 + air * .9;
+    const side = j ? -1 : 1, swing = side * sw, lift = Math.max(0, Math.sin(ph + (j ? Math.PI : 0) + 1.2)) * s * (1 - air);
+    const a = swing + c * 1.25 + air * (j ? .35 : .85);
+    const b = -(lift * 1.0 + s * .08) - c * 1.95 - air * (j ? .6 : 1.25);
+    l.hp.rotation.set(a, 0, (j ? 1 : -1) * (.03 + c * .1));
+    l.kn.rotation.x = b;
+    l.an.rotation.x = -(a + b) * .85 + (s ? Math.max(0, -swing) * .3 : 0);
   });
+  // 腕：左は脚と逆に振る。右はランタンを前に提げる
   A.arms.forEach((a, j) => {
-    const s = j ? 1 : -1;
-    a.sh.rotation.x = (j === 1 ? -.35 : s * sw * .8) - air * .9 * (j ? .3 : 1);
-    a.sh.rotation.z = (j ? -1 : 1) * (.08 + air * .3);
-    a.el.rotation.x = j === 1 ? -.6 : -.25 - Math.abs(sw) * .2;
+    const out = (j ? 1 : -1);
+    if (j === 0) {
+      a.sh.rotation.set(-sw * 1.1 + c * .5 - air * .9, 0, out * (.12 + air * .5 + c * .1));
+      a.el.rotation.x = .25 + Math.max(0, -sw) * .5 + air * .6 + c * .5;
+    } else {
+      a.sh.rotation.set(.35 + c * .45 - air * .3 + sw * .15, 0, out * (.18 + air * .35));
+      a.el.rotation.x = .55 + c * .2;
+    }
+    a.wr.rotation.x = j ? -.2 : .1;
   });
-  const a1 = A.arms[1], sw2 = A.lan.swing;
-  A.lan.pivot.rotation.set(-(A.hips.rotation.x + a1.sh.rotation.x + a1.el.rotation.x) + sw2.x, 0, -a1.sh.rotation.z + sw2.z);
+  // マフラーの端・背負い袋・まばたき
+  A.tails.rotation.set(-(s * .35 + air * .5) + (reduce ? 0 : Math.sin(t * 4.1 + A.seed) * .05 * (.4 + s)), 0, Math.sin(ph) * .12 * s);
+  A.bag.position.y = .24 + Math.abs(Math.sin(ph)) * .008 * s;
+  A.blink -= dt; if (A.blink < 0) A.blink = 2.2 + Math.random() * 3.5;
+  const closed = !reduce && A.blink < .13 ? 1 : 0;
+  A.eyes.forEach(l => { l.scale.y = .15 + closed * .9; });
+  // ランタンは腕の角度に関係なく真下へ下がる（＋振り子の揺れ）
+  A.root.updateMatrixWorld(true);
+  A.arms[1].wr.getWorldQuaternion(_qa); A.root.getWorldQuaternion(_qb);
+  _qs.setFromEuler(_eu.set(A.lan.swing.x, 0, A.lan.swing.z));
+  A.lan.pivot.quaternion.copy(_qa.invert()).multiply(_qb).multiply(_qs);
 }
 
 // ---------- ステージの組み立て ----------
@@ -485,10 +652,13 @@ const handViews = [0, 1].map(i => {
   const g = new THREE.Group();
   // 腕は画面の右下から手元へ（ランタンの後ろを通らないよう外側へ逃がす）
   const dir = new THREE.Vector3(.3, -.2, .5).normalize();
-  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .42, 4, 12), new THREE.MeshStandardMaterial({ color: LOOK[i].jacket, roughness: .85 }));
+  const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(.045, .42, 4, 12), new THREE.MeshPhysicalMaterial({ color: LOOK[i].jacket, map: AVT.weave.map, normalMap: AVT.weave.normalMap, roughness: .92, sheen: .6, sheenRoughness: .7 }));
   sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); sleeve.position.copy(dir).multiplyScalar(.27); g.add(sleeve);
-  const skin = new THREE.MeshStandardMaterial({ color: LOOK[i].skin, roughness: .6 });
-  const fist = new THREE.Mesh(new THREE.SphereGeometry(.032, 14, 10), skin); fist.scale.set(1.1, .9, 1.2); fist.position.set(0, .012, .01); g.add(fist);
+  // 革の手袋と袖口
+  const glove = new THREE.MeshStandardMaterial({ color: LOOK[i].glove, map: AVT.leather.map, normalMap: AVT.leather.normalMap, roughness: .62 });
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(.032, 16, 12), glove); fist.scale.set(1.1, .9, 1.25); fist.position.set(0, .012, .01); g.add(fist);
+  for (let f = 0; f < 4; f++) { const fg = new THREE.Mesh(new THREE.CapsuleGeometry(.0085, .022, 4, 8), glove); fg.rotation.z = Math.PI / 2; fg.position.set(.002, .004 - f * .001, -.022 + f * .013); fg.scale.set(1, 1.1, 1); g.add(fg); fg.position.x = -.026; }
+  const cuff = new THREE.Mesh(new THREE.TorusGeometry(.04, .012, 8, 18), glove); cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir); cuff.position.copy(dir).multiplyScalar(.05); g.add(cuff);
   const lan = makeLantern(.78); g.add(lan.pivot);
   g.position.set(.26, -.03, -.52);
   g.traverse(o => { if (o.isMesh || o.isSprite) o.layers.set(3 + i); });
@@ -1127,7 +1297,7 @@ function frame(now) {
     if (!p || !mode) { A.root.visible = false; lanterns[i].visible = false; return; }
     A.root.visible = true; lanterns[i].visible = true;
     A.root.position.set(p.x, p.y, p.z); A.root.rotation.y = p.yaw;
-    animateAvatar(A, dt, p);
+    animateAvatar(A, dt, p, now);
     // 揺さぶり：歩くと前後、曲がると左右に振れる
     const pv = lanPrev[i], dyaw = pv ? Math.atan2(Math.sin(p.yaw - pv.yaw), Math.cos(p.yaw - pv.yaw)) : 0;
     const vx = pv ? (p.x - pv.x) / Math.max(dt, 1e-3) : 0, vz = pv ? (p.z - pv.z) / Math.max(dt, 1e-3) : 0, vy = pv ? (p.y - pv.y) / Math.max(dt, 1e-3) : 0;
