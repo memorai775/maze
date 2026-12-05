@@ -13,6 +13,10 @@
   //  =  細い平均台（穴の上に架かる）
   //  h  段差（高さ0.7m。ひとりで跳び乗れる）
   //  H  高い足場（高さ2m。相方を踏み台にしないと届かない）
+  //  u  中段（高さ1.4m。低い段 h から跳べば乗れる。中段から高い足場へも跳べる）
+  //  t  跳躍台（乗ると高く跳ね上がる。屈んでいれば跳ねない）
+  //  c  崩れる床（乗って 0.7 秒で崩れ、3.5 秒後に戻る）
+  //  v  起動板（踏むと V の時限扉が 10 秒間開く）   V  時限扉
   //  m  動く床（同じ列か行に続く穴の上を往復する）
   const LEVELS = [
     {
@@ -109,9 +113,47 @@
         '#######################',
       ],
     },
+    {
+      name: '奈落回廊',
+      hint: '広大な回廊。飛び石、崩れる橋、塔、跳躍台、可動床、時限扉が続く。止まるな、だが急ぎすぎるな。',
+      tips: [
+        '上段：板で交互に鉄格子を抜け、飛び石を跳び継ぐ。崩れる橋は止まらず一人ずつ渡れ。塔は低い段→中段→高台の順に登る。',
+        '中段：跳躍台で高台へ跳び上がり、二つの可動床を乗り継ぐ。起動板を踏むと時限扉が 10 秒だけ開く。',
+        '結界の先は二手に分かれる。あかは穴を跳び、あおは崩れる床を駆け抜けて合流する。',
+        '下段：レバーで柵を開け、跳躍台で高台の壁を越える。曲がりくねった崩れる床の先、回廊の奥に鍵がある。',
+      ],
+      map: [
+        '#########################################',
+        '#......#.________._________.____________#',
+        '#......#.___._.__._________.___HHH_HHH__#',
+        '#.1....#.________._________.___H_____H__#',
+        '#......X._._._.__._________.___H_____H__#',
+        '#.2....#.________._________..._H_____u..#',
+        '#...x..#x_____._..ccccccccc..huH_____h..#',
+        '#......#.________._________...______....#',
+        '######################################.##',
+        '#._.##.....######v____________.HHH......#',
+        '#.#._R.....######.____________.HHH......#',
+        '#.####.....##___#.____..______.HHH......#',
+        '#.####.....V.h.=..___m.._____m.HHHt.....#',
+        '#.####.....##___#.____..______.HHH......#',
+        '#.cccB.....######.____________.HHH......#',
+        '#.####.....######.____________.HHH......#',
+        '#.#######################################',
+        '#......#####H#________###################',
+        '#......#....H.__cccc__.......#..#.......#',
+        '#......#....H.__c__c__.##.##.#..#.__.E..#',
+        '#......L...tH.ccc__ccc.##k##.D....==....#',
+        '#......#....H.________.#####.#..#.__.E..#',
+        '#....l.#....H.________.......#..#.......#',
+        '#......#####H#________###################',
+        '#########################################',
+      ],
+    },
   ];
 
   const TILE = 2;
+  const VTIME = 10, CR_FALL = 0.7, CR_BACK = 3.5;   // 時限扉の秒数・崩れる床の猶予と復帰
   const PLATES = 'xyzw', GATES = 'XYZW';
   const NAMES = ['あか', 'あお'];
 
@@ -164,6 +206,7 @@
   function isOpen(L, world, pl, c, x, y) {
     if (GATES.includes(c)) return plateHeld(L, world, c.toLowerCase()) || occupied(pl, x, y);
     if (c === 'L') return world.lever || occupied(pl, x, y);
+    if (c === 'V') return !!world.vopen || occupied(pl, x, y);
     if (c === 'D') { const i = L.doors.findIndex(d => d.x === x && d.y === y); return !!(world.opened & (1 << i)); }
     return true;
   }
@@ -173,12 +216,14 @@
     if (y < 0 || x < 0 || y >= L.h || x >= L.w) return Infinity;
     const c = L.grid[y][x];
     if (c === '#') return Infinity;
-    if ('XYZWLD'.includes(c)) return isOpen(L, world, pl, c, x, y) ? 0 : Infinity;
+    if ('XYZWLDV'.includes(c)) return isOpen(L, world, pl, c, x, y) ? 0 : Infinity;
     if (c === 'R') return who === 0 ? 0 : Infinity;
     if (c === 'B') return who === 1 ? 0 : Infinity;
     if (c === '_' || c === 'm' || c === '=') return -Infinity;
     if (c === 'h') return 0.7;
+    if (c === 'u') return 1.4;
     if (c === 'H') return 2.0;
+    if (c === 'c') return world.fallen && world.fallen.includes(y * L.w + x) ? -Infinity : 0;
     return 0;
   }
   // 平均台の向き: 'x' 東西 / 'z' 南北
@@ -194,6 +239,7 @@
       i = Math.max(0, Math.min(LEVELS.length - 1, i | 0));
       this.li = i; this.L = parse(LEVELS[i]);
       this.got = 0; this.opened = 0; this.keys = 0; this.lever = false; this.held = [];
+      this.vEnd = 0; this.vopen = false; this.crumble = {}; this.fallen = [];
       this.cleared = false; this.clearTime = 0; this.t0 = now || Date.now();
       this.pl = this.L.starts.map(s => ({ x: (s.x + .5) * TILE, y: 0, z: (s.y + .5) * TILE, yaw: 0, cr: 0, mv: 0, air: 0 }));
       this.lastTile = [null, null]; this.lockMsg = [0, 0];
@@ -214,7 +260,7 @@
       this.update(now || Date.now());
     }
     update(now) {
-      const L = this.L, before = JSON.stringify([this.got, this.opened, this.keys, this.lever, this.held, this.cleared]);
+      const L = this.L, before = JSON.stringify([this.got, this.opened, this.keys, this.lever, this.held, this.cleared, this.vopen, this.fallen, Object.keys(this.crumble)]);
       const tiles = this.pl.map(p => ({ x: Math.floor(p.x / TILE), y: Math.floor(p.z / TILE), ground: p.y < 0.35 && !p.air }));
       const at = t => (L.grid[t.y] && L.grid[t.y][t.x]) || '#';
       this.held = [];
@@ -227,6 +273,16 @@
           const i = L.keys.findIndex(k => k.x === t.x && k.y === t.y);
           if (!(this.got & (1 << i))) { this.got |= 1 << i; this.keys++; this.say(-1, `${NAMES[who]}が鍵を入手した（二人で共有）`); }
         }
+        // 起動板：踏むたびに時限扉を 10 秒開ける
+        if (c === 'v' && entered) {
+          if (!this.vopen) this.say(-1, '時限扉が開いた。残り 10 秒');
+          this.vEnd = now + VTIME * 1000; this.vopen = true;
+        }
+        // 崩れる床：乗った瞬間から崩れ始める
+        if (c === 'c' && t.ground) {
+          const i = t.y * L.w + t.x, st = this.crumble[i];
+          if (st === undefined || now >= st + (CR_FALL + CR_BACK) * 1000) this.crumble[i] = now;
+        }
         if (c === 'l' && entered) { this.lever = !this.lever; this.say(-1, this.lever ? '──どこかで柵が開いた' : '──どこかで柵が閉じた'); }
         // 鍵の扉: 隣接して近づいたら開く
         L.doors.forEach((d, i) => {
@@ -238,10 +294,21 @@
           else if (now - this.lockMsg[who] > 4000) { this.lockMsg[who] = now; this.say(who, '施錠されている。鍵が要る'); }
         });
       });
+      if (this.vopen && now >= this.vEnd) {
+        const inGate = tiles.some(t => at(t) === 'V');
+        if (!inGate) { this.vopen = false; this.say(-1, '時限扉が閉じた'); }
+      }
+      const fallen = [];
+      for (const k in this.crumble) {
+        const st = this.crumble[k];
+        if (now >= st + (CR_FALL + CR_BACK) * 1000) delete this.crumble[k];
+        else if (now >= st + CR_FALL * 1000) fallen.push(+k);
+      }
+      this.fallen = fallen.sort((a, b) => a - b);
       if (!this.cleared && tiles.every(t => at(t) === 'E' && t.ground)) {
         this.cleared = true; this.clearTime = now - this.t0; this.say(-1, '脱出成功');
       }
-      const after = JSON.stringify([this.got, this.opened, this.keys, this.lever, this.held, this.cleared]);
+      const after = JSON.stringify([this.got, this.opened, this.keys, this.lever, this.held, this.cleared, this.vopen, this.fallen, Object.keys(this.crumble)]);
       if (before !== after) this.ver++;
     }
     snapshot(now) {
@@ -250,12 +317,16 @@
         li: this.li, epoch: this.epoch, t0: this.t0, now: now || Date.now(), ver: this.ver,
         got: this.got, opened: this.opened, keys: this.keys, lever: this.lever, held: this.held,
         cleared: this.cleared, clearTime: this.clearTime, ev: this.ev,
+        vopen: this.vopen, vEnd: (this.vEnd - this.t0) / 1000, fallen: this.fallen,
+        crumble: Object.keys(this.crumble).map(k => [+k, (this.crumble[k] - this.t0) / 1000]),
         pl: this.pl.map(p => ({ x: r(p.x), y: r(p.y), z: r(p.z), yaw: r(p.yaw), cr: p.cr, mv: p.mv, air: p.air })),
       };
     }
   }
 
-  const api = { LEVELS, TILE, NAMES, parse, platformPos, isOpen, tileTop, beamAxis, World };
+  // 崩れる床の状態（t 秒時点で崩れている床の番号）。画面側が滑らかに判定するために使う
+  function fallenAt(crumble, t) { return (crumble || []).filter(([, st]) => t >= st + CR_FALL && t < st + CR_FALL + CR_BACK).map(([i]) => i); }
+  const api = { LEVELS, TILE, NAMES, parse, platformPos, isOpen, tileTop, beamAxis, fallenAt, VTIME, CR_FALL, CR_BACK, World };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Maze = api;
 })(this);

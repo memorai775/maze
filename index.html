@@ -33,6 +33,8 @@ h1 .a{color:var(--red)}h1 .b{color:var(--blue)}
 .map{position:absolute;right:8px;top:8px;max-width:34%;height:auto;border-radius:6px}
 .msg{position:absolute;left:50%;bottom:12px;transform:translate(-50%,6px);background:#000d;color:#c4bdae;padding:6px 16px;border-radius:2px;font-size:14px;letter-spacing:.05em;opacity:0;transition:.2s;pointer-events:none;width:max-content;max-width:94%;text-align:center}
 .msg.show{opacity:1;transform:translate(-50%,0)}
+.vtimer{position:absolute;left:50%;top:10px;transform:translateX(-50%);font:800 15px/1 "Shippori Mincho B1",serif;letter-spacing:.12em;color:#e8a070;background:#000b;padding:7px 14px;border-radius:2px;display:none}
+.vtimer.show{display:block}
 .cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:#fff8}
 .hint{margin:10px 2px 0;color:var(--mute);font-size:15px;min-height:1.6em}
 .below{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:14px}
@@ -51,7 +53,7 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
 .legend{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
 .legend li{display:grid;grid-template-columns:18px 1fr;gap:8px;align-items:center}
 .legend i{width:18px;height:18px;border-radius:4px;display:block;box-shadow:inset 0 0 0 1px #0003}
-.levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.levels{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .levels button{padding:0;font-size:16px;position:relative}
 .levels button.on{background:var(--ink);color:var(--bg)}
 .levels button.done::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--gold)}
@@ -109,7 +111,7 @@ kbd{font:700 12px/1 ui-monospace,monospace;border:1px solid var(--line);border-b
   <div class="game" id="game">
     <canvas id="gl"></canvas>
     <div class="view" id="view"><div class="cross"></div><canvas class="map" id="map" width="10" height="10"></canvas>
-      <div class="tag" id="tag"></div><div class="msg" id="msg"></div></div>
+      <div class="tag" id="tag"></div><div class="vtimer" id="vtimer"></div><div class="msg" id="msg"></div></div>
     <div class="lobby" id="lobby"><div class="box">
       <h3>二人で、迷宮を脱出せよ</h3>
       <p>オンラインで相方と接続して挑む。一人が部屋を作成し、もう一人がコードで入室する。</p>
@@ -166,7 +168,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const M = window.Maze, T = M.TILE, NAMES = M.NAMES;
 const $ = id => document.getElementById(id);
 const PCOL = ['#ff5a3c', '#35b4ff'];
-const PLATE_COL = { x: '#f0b429', y: '#b07cff', z: '#2fd6a6', w: '#ff6fb5' };
+const PLATE_COL = { x: '#f0b429', y: '#b07cff', z: '#2fd6a6', w: '#ff6fb5', v: '#ff6a2a' };
+const PAD_V = 8.3;   // 跳躍台の打ち上げ速度（頂点 約2.3m）
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const WALL_H = 4.2, PIT = 7;
 const G = 15, JUMP_V = 5.6, RUN = 4.3, CROUCH_RUN = 2.0, RAD = 0.3, H_STAND = 1.7, H_CROUCH = 0.95, STEP = 0.45;
@@ -700,7 +703,7 @@ function disposeLevel() {
 function buildLevel(li) {
   disposeLevel();
   const L = M.parse(M.LEVELS[li]), root = new THREE.Group();
-  const lv = { L, li, root, gates: [], plates: [], keys: [], levers: [], plats: [], veils: [], lights: [], runes: [] };
+  const lv = { L, li, root, gates: [], plates: [], keys: [], levers: [], plats: [], veils: [], lights: [], runes: [], crumbles: [], pads: [], switches: [] };
   const walls = [], floorsTop = [], floorSides = [], beams = [];
   const at = (x, y) => (L.grid[y] && L.grid[y][x]) || '#';
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
@@ -710,11 +713,12 @@ function buildLevel(li) {
       if (near) walls.push(box(T, WALL_H + PIT, T, cx, (WALL_H - PIT) / 2, cz));
       continue;
     }
+    if (c === 'c') continue;                // 崩れる床は個別に作る
     if (c === '_' || c === 'm' || c === '=') {
       if (c === '=') beams.push(M.beamAxis(L, x, y) === 'x' ? box(T, .22, .36, cx, -.11, cz) : box(.36, .22, T, cx, -.11, cz));
       continue;
     }
-    const top = c === 'h' ? .7 : c === 'H' ? 2 : 0;
+    const top = c === 'h' ? .7 : c === 'u' ? 1.4 : c === 'H' ? 2 : 0;
     floorSides.push(box(T, top + PIT, T, cx, (top - PIT) / 2, cz));
     floorsTop.push(plane(T, T, cx, top + .002, cz));
   }
@@ -727,7 +731,7 @@ function buildLevel(li) {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const c = at(x, y), cx = (x + .5) * T, cz = (y + .5) * T;
     const orient = g => { g.position.set(cx, 0, cz); if (!passNS(x, y)) g.rotation.y = Math.PI / 2; root.add(g); return g; };
-    if ('XYZW'.includes(c)) {
+    if ('XYZWV'.includes(c)) {
       const col = PLATE_COL[c.toLowerCase()], g = new THREE.Group(), bars = new THREE.Group(); g.add(bars);
       for (let i = 0; i < 9; i++) { const b = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, WALL_H, 8), TEX.iron); b.position.set(-.88 + i * .22, WALL_H / 2, 0); b.castShadow = true; bars.add(b); }
       for (const yy of [.5, 2.2, 3.9]) { const b = new THREE.Mesh(box(1.96, .08, .07, 0, yy, 0), TEX.iron); b.castShadow = true; bars.add(b); }
@@ -746,6 +750,32 @@ function buildLevel(li) {
       for (const yy of [.6, 2, 3.4]) bars.add(new THREE.Mesh(box(1.98, .1, .24, 0, yy, 0), TEX.iron));
       const lock = new THREE.Mesh(new THREE.BoxGeometry(.2, .26, .28), new THREE.MeshStandardMaterial({ color: 0xd8a93a, metalness: 1, roughness: .35 })); lock.position.y = 1.3; bars.add(lock);
       lv.gates.push({ c, x, y, g: orient(g), bars, open: 0, up: true });
+    } else if (c === 'c') {
+      // 崩れる床：ひび割れた石板（ひび＝暗い溝）
+      const g = new THREE.Group(); g.position.set(cx, 0, cz); root.add(g);
+      const slab = new THREE.Mesh(box(1.94, .32, 1.94, 0, -.16, 0), TEX.wall); slab.castShadow = true; slab.receiveShadow = true; g.add(slab);
+      const top = new THREE.Mesh(plane(1.94, 1.94, 0, .002, 0), TEX.floor); top.receiveShadow = true; g.add(top);
+      const crack = new THREE.MeshBasicMaterial({ color: 0x050403 });
+      for (const [w, a, ox, oz] of [[1.5, .5, -.1, .1], [1.1, -.9, .25, -.3], [.8, 1.6, -.45, -.35], [.9, .2, .4, .5]]) { const k = new THREE.Mesh(new THREE.BoxGeometry(w, .012, .025), crack); k.position.set(ox, .006, oz); k.rotation.y = a; g.add(k); }
+      lv.crumbles.push({ i: y * L.w + x, g, slab });
+    } else if (c === 't') {
+      // 跳躍台：鉄枠の中にばね板、縁が光る
+      const g = new THREE.Group(); g.position.set(cx, 0, cz); root.add(g);
+      g.add(new THREE.Mesh(box(1.7, .1, 1.7, 0, .05, 0), TEX.iron));
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(.68, .7, .08, 32), new THREE.MeshStandardMaterial({ color: 0x2a3438, metalness: .7, roughness: .4, emissive: 0x39c6ff, emissiveIntensity: .35 }));
+      plate.position.y = .14; g.add(plate);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(.72, .025, 8, 40), new THREE.MeshBasicMaterial({ color: 0x6fd8ff })); ring.rotation.x = Math.PI / 2; ring.position.y = .12; g.add(ring);
+      for (let k = 0; k < 4; k++) { const sp = new THREE.Mesh(new THREE.TorusGeometry(.1, .018, 6, 14), TEX.iron); sp.position.set(Math.cos(k * 1.57 + .78) * .45, .1, Math.sin(k * 1.57 + .78) * .45); g.add(sp); }
+      lv.pads.push({ x, y, plate, ring, kick: 0 });
+    } else if (c === 'v') {
+      // 起動板：円形の押し板と、残り時間を示す光の輪
+      const g = new THREE.Group(); g.position.set(cx, 0, cz); root.add(g);
+      g.add(new THREE.Mesh(box(1.5, .06, 1.5, 0, .03, 0), TEX.iron));
+      const pm = new THREE.MeshStandardMaterial({ color: 0x2a2220, metalness: .6, roughness: .5, emissive: PLATE_COL.v, emissiveMap: glyphTex('V', '#fff'), emissiveIntensity: .5 });
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(.6, .62, .08, 32), pm); top.position.y = .08; g.add(top);
+      const arc = new THREE.Mesh(new THREE.RingGeometry(.66, .72, 48, 1, 0, Math.PI * 2), new THREE.MeshBasicMaterial({ color: PLATE_COL.v, side: THREE.DoubleSide, transparent: true }));
+      arc.rotation.x = -Math.PI / 2; arc.position.y = .07; g.add(arc);
+      lv.switches.push({ top, pm, arc });
     } else if ('xyzw'.includes(c)) {
       const col = PLATE_COL[c], g = new THREE.Group();
       g.add(new THREE.Mesh(box(1.5, .06, 1.5, 0, .03, 0), TEX.iron));
@@ -798,7 +828,8 @@ function buildLevel(li) {
     for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) if (at(x + dx, y + dy) === '#' && at(x - dx, y - dy) !== '#') { spots.push({ x, y, dx, dy }); break; }
   }
   const picked = [];
-  for (const s of spots) if (picked.length < 4 && picked.every(p => Math.hypot(p.x - s.x, p.y - s.y) > 4.5)) picked.push(s);
+  const maxTorch = L.w * L.h > 400 ? 8 : 4;
+  for (const s of spots) if (picked.length < maxTorch && picked.every(p => Math.hypot(p.x - s.x, p.y - s.y) > (maxTorch > 4 ? 7 : 4.5))) picked.push(s);
   picked.forEach(s => {
     const px = (s.x + .5 + s.dx * .46) * T, pz = (s.y + .5 + s.dy * .46) * T;
     const g = new THREE.Group(); g.position.set(px, 2.3, pz); root.add(g);
@@ -862,7 +893,10 @@ function blocked(L, b, who, partner, nx, nz) {
   return null;
 }
 const lastBlockMsg = [0, 0];
+// 崩れる床：崩れ始めた時刻から、今崩れている床を求める（滑らかに判定するため手元で計算）
+function refreshFallen() { if (wstate && wstate.crumble) wstate.fallen = M.fallenAt(wstate.crumble, worldTime()); }
 function stepBody(L, b, who, partner, inp, dt) {
+  refreshFallen();
   b.yaw += (inp.turn || 0) * dt * 2.6;
   const sp = b.cr ? CROUCH_RUN : RUN;
   const fx = -Math.sin(b.yaw), fz = -Math.cos(b.yaw), rx = Math.cos(b.yaw), rz = -Math.sin(b.yaw);
@@ -888,6 +922,8 @@ function stepBody(L, b, who, partner, inp, dt) {
         else if (c === 'L') t = '柵が閉じている。どこかのレバーで開く';
         else if (c === 'H') t = '高すぎて届かない。相方を屈ませ、その背から跳べ';
         else if (c === 'h') t = '跳べば乗れる';
+        else if (c === 'u') t = '一段低い所から跳べば乗れる';
+        else if (c === 'V') t = '時限扉。起動板を踏めば 10 秒だけ開く';
         if (t) { lastBlockMsg[who] = now; say(who, t); }
       }
       return false;
@@ -915,10 +951,15 @@ function stepBody(L, b, who, partner, inp, dt) {
   b.onPartner = b.ground && s.kind === 'partner';
   b.plat = b.ground && s.kind === 'plat' ? s.plat : -1;
   b.pp = b.plat >= 0 ? M.platformPos(L.lanes[b.plat], worldTime()) : null;
+  // 跳躍台：着地したら打ち上げる（屈んでいれば跳ねない）
+  if (b.ground && s.kind === 'tile' && !b.cr) {
+    const tx = Math.floor(b.x / T), tz = Math.floor(b.z / T);
+    if (L.grid[tz] && L.grid[tz][tx] === 't') { b.vy = PAD_V; b.ground = false; const pd = level && level.pads.find(q => q.x === tx && q.y === tz); if (pd) pd.kick = 1; }
+  }
   b.air = b.ground ? 0 : 1;
   if (b.ground && s.kind === 'tile') {
-    const tx = Math.floor(b.x / T), tz = Math.floor(b.z / T);
-    if (M.tileTop(L, wstate, [], who, tx, tz) === s.top) b.safe = { x: (tx + .5) * T, y: s.top, z: (tz + .5) * T };
+    const tx = Math.floor(b.x / T), tz = Math.floor(b.z / T), tc = L.grid[tz] && L.grid[tz][tx];
+    if (tc !== 'c' && tc !== 't' && M.tileTop(L, wstate, [], who, tx, tz) === s.top) b.safe = { x: (tx + .5) * T, y: s.top, z: (tz + .5) * T };
   }
   if (b.y < -5) {
     b.x = b.safe.x; b.y = b.safe.y; b.z = b.safe.z; b.vy = 0; b.ground = true;
@@ -942,7 +983,8 @@ function applySnap(s, online) {
   const L = level.L;
   const fresh = s.epoch !== curEpoch || !snap;
   snap = s; wstate = s;
-  { const off = s.now - Date.now(); clockOff = fresh ? off : clockOff * .9 + off * .1; }
+  if (mode === 'solo') clockOff = 0;
+  else { const off = s.now - Date.now(); clockOff = fresh ? off : clockOff * .9 + off * .1; }
   if (fresh) {
     curEpoch = s.epoch;
     for (const i of controlled()) bodies[i] = mkBody(L, i);
@@ -993,7 +1035,12 @@ const LEG = [
   ['_', '#111', '穴 — 跳び越える。落下すると直前の足場へ戻る'],
   ['=', '#8a5a32', '平均台 — 細い橋。踏み外すな'],
   ['h', '#8c8a80', '段差 — 跳び乗れる'],
-  ['H', '#b8b4a6', '高い足場 — 相方を踏み台にして登る'],
+  ['H', '#b8b4a6', '高い足場 — 相方を踏み台にするか、中段・跳躍台から登る'],
+  ['u', '#9a968a', '中段 — 高さ1.4m。低い段から跳び乗る'],
+  ['t', '#3aa6d8', '跳躍台 — 乗れば高く跳ね上がる。屈めば跳ねない'],
+  ['c', '#6a5a48', '崩れる床 — 乗って0.7秒で崩れ、3.5秒後に戻る'],
+  ['v', PLATE_COL.v, '起動板 — 踏むと時限扉が10秒開く'],
+  ['V', '#a0502a', '時限扉 — 起動板で一時的に開く'],
   ['m', '#39e6c9', '可動床 — 乗れば対岸へ運ばれる'],
   ['l', '#b02a1a', 'レバー — 触れるたびに柵が開閉する'],
   ['L', '#8a5a32', '木の柵 — レバーで開く'],
@@ -1125,10 +1172,10 @@ $('swapBtn').onclick = () => swap();
 // ひとりで遊ぶ：このページが仕掛けの判定役
 let soloWorld = null;
 $('soloBtn').onclick = () => {
-  soloWorld = new M.World(0);
-  begin('solo', 0, { act(a) { soloWorld.act(me, a); applySnap(soloWorld.snapshot(Date.now())); }, leave() { soloWorld = null; } });
+  soloWorld = new M.World(0); soloWorld.load(0, Date.now() + testOff);
+  begin('solo', 0, { act(a) { soloWorld.act(me, a); soloWorld.t0 = Date.now() + testOff; applySnap(soloWorld.snapshot(Date.now() + testOff)); }, leave() { soloWorld = null; } });
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  applySnap(soloWorld.snapshot(Date.now()));
+  applySnap(soloWorld.snapshot(Date.now() + testOff));
 };
 $('copyBtn').onclick = async () => {
   const url = location.href.split('#')[0] + '#room-' + $('code').textContent;
@@ -1140,7 +1187,7 @@ $('copyBtn').onclick = async () => {
 let lastSend = 0;
 function syncOut(now) {
   if (mode === 'solo' && soloWorld) {
-    const v = soloWorld.ver, t = Date.now();
+    const v = soloWorld.ver, t = Date.now() + testOff;
     [0, 1].forEach(i => bodies[i] && soloWorld.setPlayer(i, bodies[i], t));
     if (soloWorld.ver !== v || now - lastSend > 100) { lastSend = now; applySnap(soloWorld.snapshot(t)); }
     return;
@@ -1294,7 +1341,10 @@ function drawMap(i, b, partner) {
     else if (ch === 'D') c = M.isOpen(L, wstate, [], ch, x, y) ? '#3b4a42' : '#6a4022';
     else if (ch === 'R') c = '#8a3424'; else if (ch === 'B') c = '#235b80';
     else if (ch === '_' || ch === 'm') c = '#0b0d0c'; else if (ch === '=') c = '#5a3a20';
-    else if (ch === 'h') c = '#59665f'; else if (ch === 'H') c = '#8d9a92';
+    else if (ch === 'h') c = '#59665f'; else if (ch === 'u') c = '#738078'; else if (ch === 'H') c = '#8d9a92';
+    else if (ch === 't') c = '#3aa6d8'; else if (ch === 'v') c = PLATE_COL.v;
+    else if (ch === 'V') c = wstate.vopen ? '#3b4a42' : '#a0502a';
+    else if (ch === 'c') c = wstate.fallen && wstate.fallen.includes(y * L.w + x) ? '#0b0d0c' : '#6a5a48';
     else if (ch === 'E') c = '#ffe29a'; else if (ch === 'l') c = '#c9a46a';
     else if (ch === 'k' && !(wstate.got & (1 << L.keys.findIndex(q => q.x === x && q.y === y)))) c = '#f4cf4e';
     g.fillStyle = c; g.fillRect(4 + x * s, 4 + y * s, s, s);
@@ -1353,6 +1403,30 @@ function frame(now) {
   level.plats.forEach(p => { const q = M.platformPos(p.lane, t); p.g.position.set(q.x * T, 0, q.y * T); });
   level.veils.forEach(v => { v.offset.y = reduce ? 0 : t * .15; v.offset.x = reduce ? 0 : Math.sin(t * .3) * .2; });
   level.runes.forEach(r => { r.rotation.z = reduce ? 0 : t * .3; });
+  // 崩れる床：揺れ → 落下 → 復帰
+  if (level.crumbles.length) {
+    const starts = new Map((wstate.crumble || []).map(([i, st]) => [i, st]));
+    level.crumbles.forEach(cr => {
+      const st = starts.get(cr.i), g = cr.g, bx = (cr.i % L.w + .5) * T, bz = (Math.floor(cr.i / L.w) + .5) * T;
+      g.visible = true; g.position.set(bx, 0, bz); g.rotation.set(0, 0, 0);
+      if (st === undefined) return;
+      const e = t - st;
+      if (e < M.CR_FALL) { const a = reduce ? 0 : (e / M.CR_FALL) * .05; g.position.x += Math.sin(t * 70) * a; g.position.z += Math.cos(t * 63) * a; g.rotation.z = Math.sin(t * 50) * a * .6; }
+      else if (e < M.CR_FALL + M.CR_BACK) {
+        const f = e - M.CR_FALL, back = M.CR_FALL + M.CR_BACK - e;
+        if (back < .35) { g.position.y = -back * 1.2; }
+        else { g.position.y = -4.9 * f * f; g.rotation.x = f * .8; g.visible = g.position.y > -8; }
+      }
+    });
+  }
+  level.pads.forEach(pd => { pd.kick = Math.max(0, pd.kick - dt * 3.5); pd.plate.position.y = .14 + pd.kick * .08; pd.plate.material.emissiveIntensity = .35 + pd.kick * 3 + (reduce ? 0 : Math.sin(t * 3) * .1); });
+  {
+    const rem = wstate.vopen ? Math.max(0, wstate.vEnd - t) : 0;
+    level.switches.forEach(sw => { sw.pm.emissiveIntensity = wstate.vopen ? 2.5 : .5; sw.arc.scale.setScalar(wstate.vopen ? .25 + .75 * rem / M.VTIME : 1); sw.arc.material.opacity = wstate.vopen ? 1 : .35; });
+    const vt = $('vtimer');
+    vt.classList.toggle('show', !!wstate.vopen && !!mode);
+    if (wstate.vopen) vt.textContent = `時限扉　残り ${Math.ceil(rem)} 秒`;
+  }
   level.lights.forEach(l => { l.l.intensity = l.base * (reduce ? 1 : .82 + .18 * Math.sin(t * 11 + l.ph) * Math.sin(t * 7.3 + l.ph * 2)); });
   [0, 1].forEach(i => {
     const p = shownP[i], A = avatars[i];
