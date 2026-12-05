@@ -414,6 +414,8 @@ function updateLantern(lan, t, seed, dt, push) {
 }
 
 // ---------- 人型アバター（探検家。布・革・ニットの質感、表情、装備つき） ----------
+// あかのゴーグル：false＝額に上げる / true＝目に着ける（URL に ?goggles を付けても着ける）
+const GOGGLES_WORN = false || new URLSearchParams(location.search).has('goggles');
 const LOOK = [
   { name: 'あか', jacket: 0x8f2a17, jacket2: 0x5e1a0d, pants: 0x3d372c, scarf: 0xc0861a, hair: 0x4a2414, skin: 0xe0a882, boot: 0x3e2414, glove: 0x5a3820, pack: 0x5e4e33, iris: 0x6b3d1e, style: 'goggles' },
   { name: 'あお', jacket: 0x1f5596, jacket2: 0x15386a, pants: 0x262a31, scarf: 0xb9bec2, hair: 0x18181c, skin: 0xd09a76, boot: 0x33251c, glove: 0x352a21, pack: 0x454f32, iris: 0x2f5e8a, style: 'beanie', hat: 0x24395c, pom: 0xc9ccd0 },
@@ -534,11 +536,26 @@ function avatar(i) {
     [[-.06, .19, -.07, .4, 0, .5], [-.02, .2, -.085, .55, 0, .1], [.025, .2, -.085, .55, 0, -.15], [.065, .19, -.07, .4, 0, -.5], [-.09, .15, -.04, .2, 0, 1], [.09, .15, -.04, .2, 0, -1]]
       .forEach(([x, y, z, rx, ry, rz]) => tuft([x, y, z], [Math.PI - rx, ry, rz], .07, .026));
     [[0, .22, .02, -.5], [.04, .21, .06, -.9], [-.05, .21, .05, -.8], [0, .17, .1, -1.6]].forEach(([x, y, z, rx]) => tuft([x, y, z], [rx, 0, x * 6], .08, .03));
-    M(new THREE.TorusGeometry(.108, .008, 6, 32), strap, head, [0, .17, .006], [Math.PI / 2 - .2, 0, 0], [1, 1.02, 1]);
-    for (const s of [-1, 1]) {
-      const gg = G(head, [s * .036, .19, -.098]); gg.rotation.x = -.55;
-      M(new THREE.CylinderGeometry(.024, .026, .018, 18), brass, gg, null, [Math.PI / 2, 0, 0]);
-      M(new THREE.CylinderGeometry(.019, .019, .004, 18), new THREE.MeshPhysicalMaterial({ color: 0x9fd6c8, roughness: .05, metalness: .2, clearcoat: 1, transparent: true, opacity: .7 }), gg, [0, 0, -.009], [Math.PI / 2, 0, 0]);
+    const lensM = new THREE.MeshPhysicalMaterial({ color: 0x9fd6c8, roughness: .05, metalness: .2, clearcoat: 1, transparent: true, opacity: GOGGLES_WORN ? .38 : .7, depthWrite: !GOGGLES_WORN });
+    if (!GOGGLES_WORN) {
+      M(new THREE.TorusGeometry(.108, .008, 6, 32), strap, head, [0, .17, .006], [Math.PI / 2 - .2, 0, 0], [1, 1.02, 1]);
+      for (const s of [-1, 1]) {
+        const gg = G(head, [s * .036, .19, -.098]); gg.rotation.x = -.55;
+        M(new THREE.CylinderGeometry(.024, .026, .018, 18), brass, gg, null, [Math.PI / 2, 0, 0]);
+        M(new THREE.CylinderGeometry(.019, .019, .004, 18), lensM, gg, [0, 0, -.009], [Math.PI / 2, 0, 0]);
+      }
+    } else {
+      // 目に着けたゴーグル：革のバンドが耳の上を通り、真鍮の枠と革の当て物が目を囲む
+      M(new THREE.TorusGeometry(.104, .009, 6, 36), strap, head, [0, .118, .006], [Math.PI / 2 + .06, 0, 0], [.99, 1.06, 1]);
+      for (const s of [-1, 1]) {
+        const gg = G(head, [s * .037, .114, -.114]); gg.rotation.y = s * -.18;
+        M(new THREE.TorusGeometry(.024, .007, 8, 20), leath(0x2a1a10), gg, [0, 0, .006]);
+        M(new THREE.CylinderGeometry(.025, .027, .016, 20, 1, true), brass, gg, null, [Math.PI / 2, 0, 0]);
+        M(new THREE.TorusGeometry(.024, .004, 6, 20), brass, gg, [0, 0, -.008]);
+        M(new THREE.CircleGeometry(.022, 20), lensM, gg, [0, 0, -.007], [0, Math.PI, 0]).renderOrder = 4;
+        M(new THREE.BoxGeometry(.006, .004, .012), brass, gg, [s * -.026, 0, -.002]);
+      }
+      M(new THREE.CylinderGeometry(.004, .004, .02, 8), brass, head, [0, .117, -.124], [0, 0, Math.PI / 2]);
     }
   } else {
     // ニット帽（折り返し＋ぼんぼり）
