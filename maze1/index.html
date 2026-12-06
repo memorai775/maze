@@ -45,6 +45,25 @@ button:hover{border-color:var(--gold);color:#e0d6c2}
 button.main{border-color:var(--gold);color:#e3d3ac}
 .res{margin:6px 0 20px;display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:14px}
 .res span{color:var(--mute)}
+#mate span{display:block;margin-top:3px}
+.who{display:flex;flex-wrap:wrap;gap:6px 14px;margin:14px 0 4px;font-size:13px}
+.who i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+.note2{font-size:12px!important;color:var(--mute)!important}
+.card{max-height:94vh;overflow:auto}
+#touch{position:fixed;inset:0;z-index:3}
+#touch.hide{display:none}
+#tpad{position:absolute;inset:0;touch-action:none}
+#stick{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;border:1px solid #b9b3a655;background:#0006;display:none;pointer-events:none}
+#stick.on{display:block}
+#knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:#b9b3a655}
+#touch button{position:absolute;touch-action:none;background:#0d100fb0;padding:0;letter-spacing:.1em}
+#tJump{right:max(22px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));width:92px;height:92px;border-radius:50%;font-size:17px;border-color:var(--gold);color:#e3d3ac}
+#tBack{right:max(130px,calc(env(safe-area-inset-right) + 108px));bottom:max(30px,env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;font-size:12px}
+#tPause{right:max(18px,env(safe-area-inset-right));top:max(78px,env(safe-area-inset-top));width:56px;height:34px;font-size:12px}
+body.touch #cross{display:none}
+@media (max-width:700px),(max-height:500px){#zone{font-size:14px}#zone small{display:none}#stat b{font-size:17px}.card{padding:22px 20px 18px}.card h1{font-size:34px!important}.card .keys{display:none}}
+.tonly{display:none;margin-bottom:12px}
+@media (pointer:coarse){.tonly{display:block}}
 </style>
 </head>
 <body>
@@ -55,6 +74,8 @@ button.main{border-color:var(--gold);color:#e3d3ac}
   <div id="msg"></div>
 </div>
 
+<div id="touch" class="hide"><div id="tpad"></div><div id="stick"><div id="knob"></div></div>
+  <button id="tJump">跳ぶ</button><button id="tBack">標へ</button><button id="tPause">中断</button></div>
 <div class="ov" id="title"><div class="card">
   <h1>maze.1</h1>
   <h2>奈 落 の 大 迷 宮</h2>
@@ -67,8 +88,9 @@ button.main{border-color:var(--gold);color:#e3d3ac}
     <span><kbd>Esc</kbd></span><span>中断</span>
     <span></span><span>キーボードの W A S D・Space・R も使える</span>
   </div>
+  <p class="note2 tonly">スマホ：画面の左側に指を置いて動かすと歩く。右側をなぞると見回す。「跳ぶ」で跳ぶ。横向きがおすすめ。</p>
   <div class="btns"><button class="main" id="startBtn">一人で始める</button><button id="contBtn" style="display:none">続きから</button></div>
-  <div class="duo"><h3>二 人 で 挑 む</h3>
+  <div class="duo"><h3>み ん な で 挑 む</h3>
     <div class="btns"><button id="createBtn" disabled>部屋を作る</button><input id="codeIn" maxlength="4" placeholder="コード"><button id="joinBtn" disabled>入る</button></div>
     <div class="note" id="netNote">オンライン機能を確認中…</div><div class="err" id="netErr"></div>
   </div>
@@ -76,8 +98,9 @@ button.main{border-color:var(--gold);color:#e3d3ac}
 <div class="ov hide" id="wait"><div class="card">
   <h1 style="font-size:28px" id="waitHead">相方を待つ</h1><h2>部 屋 の コ ー ド</h2>
   <div class="code" id="codeShow"></div>
-  <p>相方はこのページを開き、このコードを入れて「入る」。<br>二人そろうと三つ数えて始まる。時計と仕掛けは二人で共通、標と落下は各自。</p>
-  <div class="btns" style="margin-top:18px"><button class="main" id="copyBtn">コードをコピー</button><button id="waitLeave">やめる</button></div>
+  <p>仲間はこのページを開き、このコードを入れて「入る」。最大 8 人。<br>時計と仕掛けは全員で共通、標と落下は各自。全員が灯台に着いたら踏破。</p>
+  <div class="who" id="waitList"></div><p class="note2" id="waitNote"></p>
+  <div class="btns" style="margin-top:18px"><button class="main" id="goBtn">始める</button><button id="copyBtn">コードをコピー</button><button id="waitLeave">やめる</button></div>
 </div></div>
 <div class="ov hide" id="pause"><div class="card">
   <h1 style="font-size:30px">中断</h1><h2 id="pzone"></h2>
@@ -492,7 +515,7 @@ function spikeState(sp, t) { const u = ((t / sp.per + sp.ph) % 1 + 1) % 1, on = 
 const shades = C.shadeStart.map(s => { const L = C.levels[s.lv]; return { lv: s.lv, i: s.i, j: s.j, pi: -1, pj: -1, ti: s.i, tj: s.j, x: L.x0 + s.i * 6 + 3, z: L.z0 + s.j * 6 + 3, y: L.y, chase: false, flinch: 0 }; });
 function shadeNext(sh) {
   const L = C.levels[sh.lv], N = L.N, D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const cands = [P].concat(mateOn() ? [MATE] : []).filter(q => Math.abs(q.y - L.y) < 2.5).sort((a, b) => Math.hypot(a.x - sh.x, a.z - sh.z) - Math.hypot(b.x - sh.x, b.z - sh.z));
+  const cands = [P].concat(liveMates()).filter(q => Math.abs(q.y - L.y) < 2.5).sort((a, b) => Math.hypot(a.x - sh.x, a.z - sh.z) - Math.hypot(b.x - sh.x, b.z - sh.z));
   const Q = cands[0] || P, pi = Math.floor((Q.x - L.x0) / 6), pj = Math.floor((Q.z - L.z0) / 6);
   sh.chase = !!cands[0] && pi >= 0 && pj >= 0 && pi < N && pj < N && Math.hypot(Q.x - sh.x, Q.z - sh.z) < 16;
   if (sh.chase) { // 迷路の道に沿って最短で近づく
@@ -506,14 +529,14 @@ function shadeNext(sh) {
 }
 function faces(Q, sh) { const vx = sh.x - Q.x, vz = sh.z - Q.z, pd = Math.hypot(vx, vz); return pd < 9 && Math.abs(Q.y - sh.y) < 2.5 && (-Math.sin(Q.yaw) * vx - Math.cos(Q.yaw) * vz) / (pd || 1) > .82; }
 function updateShades(dt) {
-  if (net && net.role === 1) { // 相方の画面：影の位置は部屋を作った側から受け取り、捕まったかだけ自分で判定
+  if (net && !net.host) { // 親以外の画面：影の位置は親から受け取り、捕まったかだけ自分で判定
     shades.forEach((sh, i) => { const t = net.sh && net.sh[i]; if (!t) return; sh.x += (t[0] - sh.x) * Math.min(1, dt * 10); sh.z += (t[1] - sh.z) * Math.min(1, dt * 10); sh.flinch = t[2]; if (Math.hypot(t[0] - sh.x, t[1] - sh.z) > 6) { sh.x = t[0]; sh.z = t[1]; } });
     shades.forEach((sh, i) => { if (!S.noShade && !sh.gone && Math.hypot(sh.x - P.x, sh.z - P.z) < .85 && Math.abs(P.y - sh.y) < 1.6) { hurt('影に捕まった。標へ戻る'); netEv({ k: 'scatter', i }); sh.gone = 2; } if (sh.gone) sh.gone = Math.max(0, sh.gone - dt); });
     return;
   }
   for (const sh of shades) {
     const L = C.levels[sh.lv], tx = L.x0 + sh.ti * 6 + 3, tz = L.z0 + sh.tj * 6 + 3, dx = tx - sh.x, dz = tz - sh.z, d = Math.hypot(dx, dz);
-    const pd = Math.hypot(sh.x - P.x, sh.z - P.z), facing = faces(P, sh) || (mateOn() && faces(MATE, sh));
+    const pd = Math.hypot(sh.x - P.x, sh.z - P.z), facing = faces(P, sh) || liveMates().some(m => faces(m, sh));
     sh.flinch += ((facing ? 1 : 0) - sh.flinch) * Math.min(1, dt * 5);
     const sp = (sh.chase ? 3.7 : 2.0) * (1 - .8 * sh.flinch);
     if (d < sp * dt + 1e-3) { sh.x = tx; sh.z = tz; sh.pi = sh.i; sh.pj = sh.j; sh.i = sh.ti; sh.j = sh.tj; shadeNext(sh); }
@@ -522,9 +545,9 @@ function updateShades(dt) {
   }
 }
 function scatter(sh) { const L2 = C.levels[sh.lv]; sh.i = sh.ti = Math.floor(Math.random() * L2.N); sh.j = sh.tj = Math.floor(Math.random() * L2.N); sh.x = L2.x0 + sh.i * 6 + 3; sh.z = L2.z0 + sh.j * 6 + 3; } // 捕まえた影は遠くへ散る
-// ---- 二人用：相方の状態と、送る出来事 ----
-let net = null; const MATE = { x: 0, y: -999, z: 0, yaw: 0, pitch: 0, mv: 0, cp: 0, goal: 0, falls: 0, seen: 0 };
-const mateOn = () => !!(net && net.started && performance.now() - MATE.seen < 4000);
+// ---- みんなで：仲間の状態と、送る出来事 ----
+let net = null; const MATES = new Map(); // 仲間：相手の番号 → 状態
+const liveMates = () => net && net.started ? [...MATES.values()].filter(m => m.st && performance.now() - m.seen < 4000) : [];
 function netEv(e) { if (!net) return; e.s = ++net.seq; net.evOut.push(e); net.evOut = net.evOut.slice(-24); }
 function respawn() { const c = C.cps[S.cp]; P.x = c.x; P.y = c.y + .01; P.z = c.z; P.vx = P.vy = P.vz = 0; P.ground = null; const nx = C.route.find(r => r.x !== undefined && r.zone >= c.zone && Math.hypot(r.x - c.x, r.z - c.z) > 3); if (nx) P.yaw = Math.atan2(-(nx.x - c.x), -(nx.z - c.z)); if (typeof showZone === 'function' && window.__g) showZone(); }
 
@@ -758,7 +781,7 @@ function lockMouse() { try { const r = renderer.domElement.requestPointerLock();
 renderer.domElement.addEventListener('click', () => { if (playing && !locked()) lockMouse(); });
 let mL = false;
 const locked = () => document.pointerLockElement === renderer.domElement;
-addEventListener('mousedown', e => { if (!playing || e.target.closest('.ov')) return;
+addEventListener('mousedown', e => { if (!playing || e.target.closest('.ov') || Date.now() - lastTouch < 1500) return;
   if (e.button === 0) mL = true;
   if (e.button === 2) jumpQ = true;
   if (e.button === 1) { respawn(); say('標へ戻った'); }
@@ -767,7 +790,7 @@ addEventListener('mouseup', e => { if (e.button === 0) mL = false; });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('blur', () => { mL = false; cur = null; });
 document.addEventListener('mouseleave', () => { cur = null; mL = false; });
-addEventListener('mousemove', e => { if (!locked()) cur = { x: e.clientX / innerWidth * 2 - 1, y: e.clientY / innerHeight * 2 - 1 }; if (document.pointerLockElement === renderer.domElement) { P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022)); } });
+addEventListener('mousemove', e => { if (isTouch) { cur = null; return; } if (!locked()) cur = { x: e.clientX / innerWidth * 2 - 1, y: e.clientY / innerHeight * 2 - 1 }; if (document.pointerLockElement === renderer.domElement) { P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022)); } });
 document.addEventListener('pointerlockchange', () => { if (!locked()) mL = false; if (!document.pointerLockElement && playing && !S.cleared) pause(); });
 let msgT = 0; function say(t) { const m = $('msg'); m.textContent = t; m.classList.add('on'); clearTimeout(msgT); msgT = setTimeout(() => m.classList.remove('on'), 2600); }
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('maze1.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('maze1.' + k, JSON.stringify(v)); } catch (e) { } } };
@@ -777,8 +800,8 @@ function onFall() { say('落ちた。標へ戻る'); }
 function onHurt(m) { say(m); }
 function onWarp() { say('──どこかへ飛ばされた'); }
 function onClear() {
-  if (net) { S.goalAt = S.time; say('灯台に着いた。相方を待つ'); return; }
-  playing = false; if (document.pointerLockElement) document.exitPointerLock();
+  if (net) { S.goalAt = S.time; say(liveMates().length ? '灯台に着いた。仲間を待つ' : '灯台に着いた'); return; }
+  playing = false; touchUI(); if (document.pointerLockElement) document.exitPointerLock();
   const best = store.get('best'); if (!best || S.time < best) store.set('best', S.time); store.set('save', null);
   $('rTime').textContent = fmt(S.time); $('rFalls').textContent = S.falls + ' 回'; $('rBest').textContent = fmt(Math.min(best || 1e9, S.time)); $('clear').classList.remove('hide');
 }
@@ -786,37 +809,45 @@ const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`
 function begin(save) {
   leaveNet(); $('clearSub').textContent = '灯 台 に 至 っ た';
   S.cp = save ? save.cp : 0; S.time = save ? save.time : 0; S.falls = save ? save.falls : 0; S.cleared = false;
-  respawn(); paintCps(); showZone(); ['title', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); playing = true;
+  respawn(); paintCps(); showZone(); ['title', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); playing = true; touchUI();
   lockMouse();
   say(C.cps[S.cp].name.replace('　', '「') + '」');
 }
-function pause() { if (!playing) return; playing = false; $('pzone').textContent = C.cps[S.cp].name; $('pause').classList.remove('hide'); }
+function pause() { if (!playing) return; playing = false; tch.stick = tch.look = null; tch.fwd = tch.strafe = 0; setTimeout(touchUI); $('pzone').textContent = C.cps[S.cp].name; $('pause').classList.remove('hide'); }
 $('startBtn').onclick = () => begin(null);
 $('contBtn').onclick = () => begin(store.get('save'));
 if (store.get('save')) $('contBtn').style.display = '';
-$('resumeBtn').onclick = () => { $('pause').classList.add('hide'); playing = true; lockMouse(); };
+$('resumeBtn').onclick = () => { $('pause').classList.add('hide'); playing = true; lockMouse(); touchUI(); };
 $('backBtn').onclick = () => { respawn(); $('resumeBtn').onclick(); };
 $('restartBtn').onclick = () => { if (net) { backToTitle(); return; } store.set('save', null); begin(null); };
 $('againBtn').onclick = () => { if (net) { backToTitle(); $('againBtn').textContent = 'もう一度'; return; } begin(null); };
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
-// ================= 二人用（オンライン） =================
-// 相方の姿：外套・頭・手に提げたランタン。その灯りは自分の世界も照らす
-const COL = [0xa8463c, 0x3f68a8], NAME = ['あか', 'あお'];
-const mateAv = (() => {
-  const g = new THREE.Group(), cloak = new THREE.MeshStandardMaterial({ color: COL[1], roughness: .85 });
+// ================= みんなで（オンライン） =================
+// 最大 8 人。部屋を作った人（親）が時計と影を受け持ち、入った人はそれに合わせる
+const MAXP = 8, PAL = [[0xa8463c, 'あか'], [0x3f68a8, 'あお'], [0x4f8a4a, 'みどり'], [0xc9a83a, 'きいろ'], [0x7d4fa0, 'むらさき'], [0xc8742e, 'だいだい'], [0xd8d4cc, 'しろ'], [0xc86a8a, 'もも']];
+const hexc = c => '#' + c.toString(16).padStart(6, '0');
+// 仲間の姿：外套・頭・手に提げたランタン
+function makeAvatar() {
+  const g = new THREE.Group(), cloak = new THREE.MeshStandardMaterial({ color: PAL[1][0], roughness: .85 });
   const body = new THREE.Mesh(new THREE.ConeGeometry(.36, 1.3, 14), cloak); body.position.y = .65; g.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(.2, 14, 12), new THREE.MeshStandardMaterial({ color: 0xd8c2a4, roughness: .8 })); head.position.y = 1.47; g.add(head);
   const hood = new THREE.Mesh(new THREE.SphereGeometry(.23, 14, 12, 0, Math.PI * 2, 0, Math.PI * .55), cloak); hood.position.y = 1.5; hood.rotation.x = .25; g.add(hood);
   const lan = makeLantern(1.15); lan.pivot.position.set(.34, 1.02, -.18); g.add(lan.pivot);
-  const light = new THREE.PointLight(0xffb469, 0, 11, 1.6); light.position.set(.34, .78, -.18); g.add(light);
-  const tagC = document.createElement('canvas'); tagC.width = 128; tagC.height = 48;
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(tagC), transparent: true, depthWrite: false, fog: false })); tag.scale.set(.9, .34, 1); tag.position.y = 2.05; g.add(tag);
+  const tagC = document.createElement('canvas'); tagC.width = 160; tagC.height = 48;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(tagC), transparent: true, depthWrite: false, fog: false })); tag.scale.set(1.1, .33, 1); tag.position.y = 2.0; g.add(tag);
   g.visible = false; scene.add(g);
-  const paint = role => { cloak.color.set(COL[role]); const c = tagC.getContext('2d'); c.clearRect(0, 0, 128, 48); c.font = '600 30px serif'; c.textAlign = 'center'; c.fillStyle = '#' + COL[role].toString(16).padStart(6, '0'); c.fillText(NAME[role], 64, 36); tag.material.map.needsUpdate = true; };
-  return { g, lan, light, paint, x: 0, y: 0, z: 0, yaw: 0 };
-})();
+  const a = { g, lan, x: 0, y: 0, z: 0, yaw: 0, slot: -1, seed: Math.random() * 9 };
+  a.paint = slot => { if (a.slot === slot) return; a.slot = slot; cloak.color.set(PAL[slot][0]); const c = tagC.getContext('2d'); c.clearRect(0, 0, 160, 48); c.font = '600 30px serif'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = '#000a'; c.strokeText(PAL[slot][1], 80, 36); c.fillStyle = hexc(PAL[slot][0]); c.fillText(PAL[slot][1], 80, 36); tag.material.map.needsUpdate = true; };
+  a.dispose = () => scene.remove(g);
+  return a;
+}
+// 仲間のランタンの灯りは近い 3 人ぶんだけ（明かりを増やしすぎると重くなる）
+const mateLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffb469, 0, 11, 1.6); scene.add(l); return l; });
 let roomNS = null;
+const num = (v, d = 0) => typeof v === 'number' && isFinite(v) ? v : d;
+const r2 = v => Math.round(v * 100) / 100;
+function netErr(t) { $('netErr').textContent = t; }
 // claude.ai の外（普通のウェブ）では PeerJS でブラウザ同士を直接つなぐ。部屋の機能と同じ形にそろえる
 function loadScript(src) { return new Promise((ok, ng) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ng; document.head.append(s); }); }
 async function peerRoom() {
@@ -832,10 +863,18 @@ async function peerRoom() {
     const fail = code => { if (done) return; done = true; clearTimeout(to); try { pe.destroy(); } catch (e) { } ng({ code }); };
     const win = () => { if (done) return; done = true; clearTimeout(to); ok(api); };
     const to = setTimeout(() => fail('timeout'), 12000);
+    // 全員が親につながる。親は各自の状態をほかの全員へ中継する（_f: 誰の状態か、_l: 抜けた人）
+    const put = (peer, d) => { if (peer === me || !d || typeof d !== 'object' || Array.isArray(d)) return; const isNew = !pres.has(peer); pres.set(peer, d); fire(isNew ? [peer] : [], [], isNew ? [] : [peer]); };
+    const drop = peer => { if (pres.delete(peer)) fire([], [peer], []); };
+    const others = c => [...conns.values()].filter(o => o !== c && o.open);
     const hook = c => {
-      c.on('open', () => { conns.set(c.peer, c); c.send(mine); win(); });
-      c.on('data', d => { if (!d || typeof d !== 'object' || Array.isArray(d)) return; const isNew = !pres.has(c.peer); pres.set(c.peer, d); fire(isNew ? [c.peer] : [], [], isNew ? [] : [c.peer]); });
-      c.on('close', () => { conns.delete(c.peer); if (pres.delete(c.peer)) fire([], [c.peer], []); });
+      c.on('open', () => { conns.set(c.peer, c); c.send(mine); if (role === 0) for (const [k, v] of pres) if (k !== c.peer) c.send({ _f: k, _p: v }); win(); });
+      c.on('data', d => { if (!d || typeof d !== 'object') return;
+        if (role === 0) { put(c.peer, d); for (const o of others(c)) try { o.send({ _f: c.peer, _p: d }); } catch (e) { } return; }
+        if (typeof d._f === 'string') put(d._f, d._p); else if (typeof d._l === 'string') drop(d._l); else put(c.peer, d); });
+      c.on('close', () => { conns.delete(c.peer);
+        if (role === 0) { drop(c.peer); for (const o of others(c)) try { o.send({ _l: c.peer }); } catch (e) { } }
+        else for (const k of [...pres.keys()]) drop(k); });
     };
     pe.on('open', id => { me = id; if (role === 0) win(); else hook(pe.connect(name, { reliable: true, serialization: 'json' })); });
     pe.on('connection', c => { if (role === 0) hook(c); else c.close(); });
@@ -846,82 +885,103 @@ async function peerRoom() {
       peers: snap, leave: async () => { hs.length = 0; try { pe.destroy(); } catch (e) { } }, connected: () => !pe.destroyed };
   }) };
 }
-const num = (v, d = 0) => typeof v === 'number' && isFinite(v) ? v : d;
-const r2 = v => Math.round(v * 100) / 100;
-function netErr(t) { $('netErr').textContent = t; }
 (async () => {
   try { roomNS = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { roomNS = null; }
   if (!roomNS) try { roomNS = await peerRoom(); } catch (e) { roomNS = null; }
   if (!roomNS) { $('netNote').textContent = 'この画面ではオンライン機能が使えない。一人で遊べる。'; return; }
   $('createBtn').disabled = $('joinBtn').disabled = false;
-  $('netNote').textContent = '一人が「部屋を作る」でコードを出し、もう一人がそのコードを入れて「入る」。';
+  $('netNote').textContent = '一人が「部屋を作る」でコードを出し、ほかの人はそのコードを入れて「入る」。最大 8 人。始まったあとからでも入れる。';
 })();
 function newCode() { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 async function joinRoom(code, role) {
   if (net || !roomNS) return;
   netErr(''); $('createBtn').disabled = $('joinBtn').disabled = true;
   let r; try { r = roomNS.peerjs ? await roomNS.join('maze1-' + code, role) : await roomNS.join('maze1-' + code); }
-  catch (e) { const c = e && e.code; netErr(c === 'peer-unavailable' ? 'その部屋が見つからない。コードを確かめる。' : c === 'unavailable-id' ? 'そのコードは使われていた。もう一度「部屋を作る」。' : c === 'browser-incompatible' ? 'このブラウザでは二人用が使えない。' : '部屋に入れなかった。少し待ってもう一度。'); $('createBtn').disabled = $('joinBtn').disabled = false; return; }
-  net = { r, role, code, seq: 0, evOut: [], lastS: 0, sh: null, off: 0, offOk: role === 0, t0: 0, started: false, matePeer: null, me: null, alone: false, done: false, joinedAt: performance.now(), sendT: 0 };
-  mateAv.paint(1 - role);
-  r.onPeers(onPeersNet, () => { if (net && net.r === r) { say('通信が切れた'); net.alone = true; } });
+  catch (e) { const c = e && e.code; netErr(c === 'peer-unavailable' ? 'その部屋が見つからない。コードを確かめる。' : c === 'unavailable-id' ? 'そのコードは使われていた。もう一度「部屋を作る」。' : c === 'browser-incompatible' ? 'このブラウザではみんなで遊ぶ機能が使えない。' : '部屋に入れなかった。少し待ってもう一度。'); $('createBtn').disabled = $('joinBtn').disabled = false; return; }
+  net = { r, host: role === 0, code, seq: 0, evOut: [], sh: null, off: 0, offOk: role === 0, t0: 0, started: false, slots: role === 0 ? {} : null, slot: role === 0 ? 0 : -1, hostPeer: null, me: null, alone: false, done: false, joinedAt: performance.now(), sendT: 0 };
+  r.onPeers(onPeersNet, () => { if (net && net.r === r) { say('通信が切れた'); net.alone = true; net.host = true; } });
   $('title').classList.add('hide'); $('wait').classList.remove('hide');
-  $('codeShow').textContent = code;
-  $('waitHead').textContent = role === 0 ? '相方を待つ' : '部屋に入っている…';
-  sendNet(true);
+  $('codeShow').textContent = code; $('goBtn').style.display = net.host ? '' : 'none';
+  $('waitHead').textContent = net.host ? '仲間を待つ' : '部屋に入っている…';
+  $('waitNote').textContent = net.host ? 'そろったら「始める」。一人でも始められる。あとから来た人は途中から加わる。' : '部屋を作った人が始めるのを待つ。';
+  paintWait(); sendNet(true);
+  if (!net.host) setTimeout(() => { if (net && !net.host && net.slot < 0 && !net.started) { backToTitle(); netErr(net.hostPeer ? 'その部屋はもう 8 人そろっている。' : 'その部屋が見つからない。コードを確かめる。'); } }, 8000);
 }
+function clearMates() { for (const m of MATES.values()) m.av.dispose(); MATES.clear(); mateLights.forEach(l => l.intensity = 0); }
 function leaveNet() {
   if (!net) return; const r = net.r; net = null; try { r.leave(); } catch (e) { }
-  mateAv.g.visible = false; mateAv.light.intensity = 0; $('mate').textContent = ''; MATE.seen = 0; MATE.goal = 0;
+  clearMates(); $('mate').textContent = '';
   $('restartBtn').textContent = '最初から'; $('createBtn').disabled = $('joinBtn').disabled = !roomNS;
 }
-function backToTitle() { leaveNet(); playing = false; if (document.pointerLockElement) document.exitPointerLock(); ['wait', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); $('title').classList.remove('hide'); }
+function backToTitle() { leaveNet(); playing = false; if (document.pointerLockElement) document.exitPointerLock(); ['wait', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); $('title').classList.remove('hide'); touchUI(); }
 function sendNet(force) {
   const now = performance.now(); if (!force && now - net.sendT < 66) return; net.sendT = now;
-  const pr = { role: net.role, mate: net.matePeer, t0: net.t0, now: Date.now(), ev: net.evOut,
+  const pr = { host: net.host, slot: net.slot, st: net.started ? 1 : 0, now: Date.now(), ev: net.evOut,
     p: [r2(P.x), r2(P.y), r2(P.z), r2(P.yaw), r2(P.pitch), Math.hypot(P.vx, P.vz) > 1 && P.ground ? 1 : 0, S.cp, S.falls, S.goalAt != null ? 1 : 0, r2(S.goalAt || 0)] };
-  if (net.role === 0) pr.sh = shades.map(s => [r2(s.x), r2(s.z), r2(s.flinch)]);
+  if (net.host) { pr.t0 = net.t0; pr.slots = net.slots; pr.sh = shades.map(s => [r2(s.x), r2(s.z), r2(s.flinch)]); }
   net.r.presence(pr).catch(() => { });
+}
+function paintWait() {
+  const ul = $('waitList'); ul.textContent = '';
+  const add = (slot, me) => { const li = document.createElement('span'), i = document.createElement('i'); i.style.background = hexc(PAL[slot][0]); li.append(i, PAL[slot][1] + (me ? '（自分）' : '')); ul.append(li); };
+  if (net.slot >= 0) add(net.slot, true);
+  for (const m of MATES.values()) if (m.slot >= 0) add(m.slot, false);
 }
 function onPeersNet(ch) {
   if (!net) return;
   const me = ch.peers.find(p => p.sameTab); if (me) net.me = me.peer;
-  const others = ch.peers.filter(p => !p.sameTab && p.presence && (p.presence.role === 0 || p.presence.role === 1));
-  if (!net.matePeer) {
-    if (net.role === 0) { const g = others.find(p => p.presence.role === 1 && (!p.presence.mate || p.presence.mate === net.me)); if (g) { net.matePeer = g.peer; if (!net.t0) { net.t0 = Date.now() + 3500; startCoop(); } sendNet(true); } }
-    else { const h = others.find(p => p.presence.role === 0); if (h) { if (h.presence.mate && h.presence.mate !== net.me) { backToTitle(); netErr('その部屋はもう二人そろっている。'); return; } if (h.presence.mate === net.me) net.matePeer = h.peer; } }
+  const others = ch.peers.filter(p => !p.sameTab && p.presence && Array.isArray(p.presence.p));
+  // 親が抜けたら、残った中で番号の一番小さい人が親を継ぐ
+  for (const l of ch.left) { const m = MATES.get(l.peer); if (m) { m.av.dispose(); MATES.delete(l.peer); if (net.started) say(PAL[m.slot] ? PAL[m.slot][1] + 'が抜けた' : '一人抜けた'); } if (net.host && net.slots) delete net.slots[l.peer]; if (l.peer === net.hostPeer) { net.hostPeer = null; net.lostHost = performance.now(); } }
+  if (!net.host && !net.hostPeer) { const h = others.find(p => p.presence.host === true); if (h) net.hostPeer = h.peer; }
+  if (!net.host && !net.hostPeer && net.lostHost) {
+    const mine = net.slot, lower = others.some(p => num(p.presence.slot, 99) < mine && num(p.presence.slot, 99) >= 0);
+    if (mine >= 0 && !lower) { net.host = true; net.slots = net.slots || {}; if (net.me) net.slots[net.me] = net.slot; say('親を引き継いだ'); }
   }
-  if (ch.left.some(p => p.peer === net.matePeer)) { if (!net.alone) say('相方が抜けた。一人で続ける'); net.alone = true; if (net.role === 1) net.role = 0; }
-  const m = others.find(p => p.peer === net.matePeer); if (!m) return;
-  const pr = m.presence, p = Array.isArray(pr.p) ? pr.p : [];
-  MATE.x = num(p[0]); MATE.y = num(p[1], -999); MATE.z = num(p[2]); MATE.yaw = num(p[3]); MATE.pitch = num(p[4]); MATE.mv = num(p[5]);
-  MATE.cp = Math.max(0, Math.min(C.cps.length - 1, Math.floor(num(p[6])))); MATE.falls = Math.max(0, Math.floor(num(p[7]))); MATE.goal = num(p[8]); MATE.goalAt = num(p[9]); MATE.seen = performance.now();
-  if (net.role === 1 && !net.alone) {
-    const o = num(pr.now) - Date.now(); net.off = net.offOk ? net.off + (o - net.off) * .2 : o; net.offOk = true;
-    if (Array.isArray(pr.sh)) net.sh = pr.sh.map(s => Array.isArray(s) ? [num(s[0]), num(s[1]), Math.max(0, Math.min(1, num(s[2])))] : null);
-    if (!net.started && num(pr.t0) > 0) { net.t0 = num(pr.t0); startCoop(); }
+  if (net.host) { // 番号を配る
+    if (net.me) net.slots[net.me] = net.slot;
+    const used = new Set(Object.values(net.slots));
+    for (const p of others) if (!(p.peer in net.slots)) { if (p.presence.host === true) continue; let s = 1; while (used.has(s) && s < MAXP) s++; if (s < MAXP) { net.slots[p.peer] = s; used.add(s); } }
+    for (const k in net.slots) if (k !== net.me && !others.some(p => p.peer === k)) delete net.slots[k];
+  } else if (net.hostPeer) {
+    const h = others.find(p => p.peer === net.hostPeer);
+    if (h) { const pr = h.presence;
+      if (pr.slots && typeof pr.slots === 'object') { net.slots = {}; for (const k in pr.slots) { const s = Math.floor(num(pr.slots[k], -1)); if (s >= 0 && s < MAXP) net.slots[k] = s; } if (net.me && net.me in net.slots) net.slot = net.slots[net.me]; }
+      const o = num(pr.now) - Date.now(); net.off = net.offOk ? net.off + (o - net.off) * .2 : o; net.offOk = true;
+      if (Array.isArray(pr.sh)) net.sh = pr.sh.map(s => Array.isArray(s) ? [num(s[0]), num(s[1]), Math.max(0, Math.min(1, num(s[2])))] : null);
+      if (!net.started && net.slot >= 0 && num(pr.t0) > 0) { net.t0 = num(pr.t0); startCoop(); } }
   }
-  if (Array.isArray(pr.ev)) { let top = net.lastS; for (const e of pr.ev) { if (!e || num(e.s) <= net.lastS) continue; top = Math.max(top, num(e.s)); netApply(e); } net.lastS = top; }
+  for (const p of others) {
+    const slot = net.slots && p.peer in net.slots ? net.slots[p.peer] : (p.presence.host === true ? 0 : -1);
+    if (slot < 0) continue;
+    let m = MATES.get(p.peer); if (!m) { m = { peer: p.peer, av: makeAvatar(), lastS: 0, slot }; MATES.set(p.peer, m); }
+    m.slot = slot; m.av.paint(slot);
+    const pr = p.presence, a = pr.p;
+    m.x = num(a[0]); m.y = num(a[1], -999); m.z = num(a[2]); m.yaw = num(a[3]); m.pitch = num(a[4]); m.mv = num(a[5]);
+    m.cp = Math.max(0, Math.min(C.cps.length - 1, Math.floor(num(a[6])))); m.falls = Math.max(0, Math.floor(num(a[7]))); m.goal = num(a[8]); m.goalAt = num(a[9]); m.st = num(pr.st); m.seen = performance.now();
+    if (Array.isArray(pr.ev)) { let top = m.lastS; for (const e of pr.ev) { if (!e || num(e.s) <= m.lastS) continue; top = Math.max(top, num(e.s)); netApply(e); } m.lastS = top; }
+  }
+  if (!net.started) paintWait();
 }
 function netApply(e) {
   if (e.k === 'trig') { const b = B[num(e.id, -1)]; if (b && (b.kind === 'crumble' || b.kind === 'trap') && !b.trig) b.trig = Math.max(S.t - 2, Math.min(S.t, num(e.t, S.t))) || 1e-3; }
-  if (e.k === 'scatter' && net.role === 0) { const sh = shades[num(e.i, -1)]; if (sh) scatter(sh); }
+  if (e.k === 'scatter' && net.host) { const sh = shades[num(e.i, -1)]; if (sh) scatter(sh); }
 }
 function startCoop() {
   net.started = true; S.cp = 0; S.time = 0; S.falls = 0; S.cleared = false; S.goalAt = null; S.t = Math.min(0, (Date.now() + net.off - net.t0) / 1000);
   for (const b of B) if (b.trig) { b.trig = 0; b.active = true; }
-  respawn(); P.x += net.role ? .9 : -.9; paintCps(); showZone();
-  ['title', 'wait', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); playing = true; net.cd = 4;
+  respawn(); const a = net.slot * 2 * Math.PI / MAXP; P.x += Math.cos(a) * .9; P.z += Math.sin(a) * .9; paintCps(); showZone();
+  ['title', 'wait', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); playing = true; net.cd = 4; touchUI();
   $('restartBtn').textContent = '部屋を出る';
 }
 function finishCoop() {
-  net.done = true; playing = false; if (document.pointerLockElement) document.exitPointerLock();
-  const t = net.alone ? S.goalAt : Math.max(S.goalAt, MATE.goalAt || 0), best = store.get('bestDuo'); if (!best || t < best) store.set('bestDuo', t);
-  $('clearSub').textContent = net.alone ? '灯 台 に 至 っ た' : '二 人 で 灯 台 に 至 っ た';
-  $('rTime').textContent = fmt(t); $('rFalls').textContent = net.alone ? S.falls + ' 回' : `${S.falls} 回（相方 ${MATE.falls} 回）`; $('rBest').textContent = fmt(Math.min(best || 1e9, t));
+  net.done = true; playing = false; if (document.pointerLockElement) document.exitPointerLock(); touchUI();
+  const ms = liveMates(), n = ms.length + 1, t = Math.max(S.goalAt, ...ms.map(m => m.goalAt || 0)), best = store.get('bestDuo'); if (!best || t < best) store.set('bestDuo', t);
+  $('clearSub').textContent = n > 1 ? `${n} 人 で 灯 台 に 至 っ た` : '灯 台 に 至 っ た';
+  $('rTime').textContent = fmt(t); $('rFalls').textContent = n > 1 ? `自分 ${S.falls} 回・全員で ${S.falls + ms.reduce((s, m) => s + m.falls, 0)} 回` : S.falls + ' 回'; $('rBest').textContent = fmt(Math.min(best || 1e9, t));
   $('againBtn').textContent = '標題へ'; $('clear').classList.remove('hide');
 }
-// 二人用の一コマ：時計は部屋を作った側に合わせ、中断中も世界は進む
+// みんなでの一コマ：時計は親に合わせ、中断中も世界は進む
 const still = { fwd: 0, strafe: 0, jump: false };
 function coopTick(dt) {
   const T = (Date.now() + net.off - net.t0) / 1000, h = 1 / 120;
@@ -930,27 +990,47 @@ function coopTick(dt) {
   if (T > S.t + 1) S.t = T - h;
   let n = 0; while (S.t + h <= T && n++ < 240) { inp.jump = jumpQ; jumpQ = false; step(h, playing && T >= 0 ? inp : still); }
   if (T >= 0 && !net.done) S.time = S.goalAt != null ? S.goalAt : T;
-  if (S.goalAt != null && !net.done && (MATE.goal || net.alone)) finishCoop();
+  if (S.goalAt != null && !net.done && liveMates().every(m => m.goal)) finishCoop();
   $('time').textContent = fmt(Math.max(0, S.time)); $('falls').textContent = '落下 ' + S.falls;
   sendNet();
-  const on = mateOn(), m = $('mate');
-  if (on) { m.textContent = ''; const i = document.createElement('i'); i.style.background = '#' + COL[1 - net.role].toString(16).padStart(6, '0'); m.append(i, `${NAME[1 - net.role]}　${C.cps[MATE.cp].name.split('　')[0]}・${MATE.goal ? '灯台' : Math.round(Math.hypot(MATE.x - P.x, MATE.y - P.y, MATE.z - P.z)) + 'm'}`); }
-  else m.textContent = net.alone ? '一人' : '相方を待つ';
+  const el = $('mate'); el.textContent = ''; const ms = liveMates().sort((a, b) => a.slot - b.slot);
+  for (const m of ms) { const row = document.createElement('span'), i = document.createElement('i'); i.style.background = hexc(PAL[m.slot][0]); row.append(i, `${PAL[m.slot][1]}　${C.cps[m.cp].name.split('　')[0]}・${m.goal ? '灯台' : Math.round(Math.hypot(m.x - P.x, m.y - P.y, m.z - P.z)) + 'm'}`); el.append(row); }
+  if (!ms.length) el.textContent = net.alone ? '一人' : '仲間なし';
 }
-function drawMate(dt, now) {
-  const on = mateOn(), a = mateAv; a.g.visible = on; a.light.intensity = 0; if (!on) return;
-  const k = Math.min(1, dt * 12); if (Math.hypot(MATE.x - a.x, MATE.y - a.y, MATE.z - a.z) > 5) { a.x = MATE.x; a.y = MATE.y; a.z = MATE.z; }
-  a.x += (MATE.x - a.x) * k; a.y += (MATE.y - a.y) * k; a.z += (MATE.z - a.z) * k; a.yaw += Math.atan2(Math.sin(MATE.yaw - a.yaw), Math.cos(MATE.yaw - a.yaw)) * k;
-  const bobM = MATE.mv ? Math.abs(Math.sin(now * .012)) * .06 : 0;
-  a.g.position.set(a.x, a.y + bobM, a.z); a.g.rotation.y = a.yaw;
-  const f = updateLantern(a.lan, now / 1000, 2.7, dt, MATE.mv ? { x: Math.sin(now * .012) * 6, z: 0 } : null);
-  a.lan.pivot.rotation.set(a.lan.swing.x * .8, 0, a.lan.swing.z * .8); a.light.intensity = 22 * f;
+function drawMates(dt, now) {
+  const live = new Set(liveMates()), k = Math.min(1, dt * 12);
+  for (const m of MATES.values()) { const a = m.av; a.g.visible = live.has(m); if (!a.g.visible) continue;
+    if (Math.hypot(m.x - a.x, m.y - a.y, m.z - a.z) > 5) { a.x = m.x; a.y = m.y; a.z = m.z; }
+    a.x += (m.x - a.x) * k; a.y += (m.y - a.y) * k; a.z += (m.z - a.z) * k; a.yaw += Math.atan2(Math.sin(m.yaw - a.yaw), Math.cos(m.yaw - a.yaw)) * k;
+    a.g.position.set(a.x, a.y + (m.mv ? Math.abs(Math.sin(now * .012 + a.seed)) * .06 : 0), a.z); a.g.rotation.y = a.yaw;
+    a.f = updateLantern(a.lan, now / 1000, a.seed, dt, m.mv ? { x: Math.sin(now * .012 + a.seed) * 6, z: 0 } : null);
+    a.lan.pivot.rotation.set(a.lan.swing.x * .8, 0, a.lan.swing.z * .8); }
+  const near3 = [...live].sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z)).slice(0, 3);
+  mateLights.forEach((l, i) => { const m = near3[i]; if (!m) { l.intensity = 0; return; } const a = m.av; l.position.set(a.x + Math.cos(a.yaw) * .34 - Math.sin(a.yaw) * -.18, a.y + .78, a.z - Math.sin(a.yaw) * .34 - Math.cos(a.yaw) * -.18); l.intensity = 22 * (a.f || 1); });
 }
 $('createBtn').onclick = () => joinRoom(newCode(), 0);
-$('joinBtn').onclick = () => { const c = $('codeIn').value.trim().toLowerCase(); if (!/^[a-z0-9]{4}$/.test(c)) { netErr('四文字のコードを入れる。'); return; } joinRoom(c, 1); setTimeout(() => { if (net && net.role === 1 && !net.matePeer && !net.started) { backToTitle(); netErr('その部屋が見つからない。コードを確かめる。'); } }, 6000); };
+$('joinBtn').onclick = () => { const c = $('codeIn').value.trim().toLowerCase(); if (!/^[a-z0-9]{4}$/.test(c)) { netErr('四文字のコードを入れる。'); return; } joinRoom(c, 1); };
 $('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').onclick(); e.stopPropagation(); });
-$('copyBtn').onclick = () => { const c = $('codeShow').textContent; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => say('コードをコピーした'), () => say('コード「' + c + '」を相方に伝える')); };
+$('copyBtn').onclick = () => { const c = $('codeShow').textContent; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => say('コードをコピーした'), () => say('コード「' + c + '」を仲間に伝える')); };
 $('waitLeave').onclick = backToTitle;
+$('goBtn').onclick = () => { if (!net || !net.host || net.started) return; net.t0 = Date.now() + 3500; startCoop(); sendNet(true); };
+
+// ================= スマホ（触れたときだけ出る操作） =================
+let isTouch = false, lastTouch = 0; const tch = { stick: null, look: null, fwd: 0, strafe: 0 };
+function touchUI() { $('touch').classList.toggle('hide', !(isTouch && playing)); }
+addEventListener('touchstart', () => { lastTouch = Date.now(); if (!isTouch) { isTouch = true; cur = null; document.body.classList.add('touch'); renderer.setPixelRatio(Math.min(1.5, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight); touchUI(); } }, { capture: true, passive: true });
+{ const pad = $('tpad'), knob = $('knob'), base = $('stick');
+  pad.addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.changedTouches) {
+    if (!tch.stick && t.clientX < innerWidth * .45) { tch.stick = { id: t.identifier, x: t.clientX, y: t.clientY }; base.style.left = t.clientX + 'px'; base.style.top = t.clientY + 'px'; base.classList.add('on'); knob.style.transform = ''; }
+    else if (!tch.look) tch.look = { id: t.identifier, x: t.clientX, y: t.clientY }; } }, { passive: false });
+  pad.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) {
+    if (tch.stick && t.identifier === tch.stick.id) { let dx = t.clientX - tch.stick.x, dy = t.clientY - tch.stick.y; const d = Math.hypot(dx, dy), R0 = 55; if (d > R0) { dx *= R0 / d; dy *= R0 / d; } knob.style.transform = `translate(${dx}px,${dy}px)`; tch.fwd = -dy / R0; tch.strafe = dx / R0; if (Math.abs(tch.strafe) < .25) tch.strafe = 0; }
+    if (tch.look && t.identifier === tch.look.id) { P.yaw -= (t.clientX - tch.look.x) * .0065; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - (t.clientY - tch.look.y) * .0065)); tch.look.x = t.clientX; tch.look.y = t.clientY; } } }, { passive: false });
+  const end = e => { for (const t of e.changedTouches) { if (tch.stick && t.identifier === tch.stick.id) { tch.stick = null; tch.fwd = tch.strafe = 0; base.classList.remove('on'); } if (tch.look && t.identifier === tch.look.id) tch.look = null; } };
+  pad.addEventListener('touchend', end); pad.addEventListener('touchcancel', end);
+  const tap = (id, f) => $(id).addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); f(); }, { passive: false });
+  tap('tJump', () => { jumpQ = true; }); tap('tBack', () => { if (playing) { respawn(); say('標へ戻った'); } }); tap('tPause', () => { pause(); touchUI(); });
+}
 
 // ================= ループ =================
 respawn(); paintCps(); showZone();
@@ -961,8 +1041,8 @@ function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000); last = now;
   if (playing || (net && net.started)) {
     inp.fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + (mL ? 1 : 0);
-    inp.fwd = Math.max(-1, Math.min(1, inp.fwd));
-    inp.strafe = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    inp.fwd = Math.max(-1, Math.min(1, inp.fwd + (playing ? tch.fwd : 0)));
+    inp.strafe = Math.max(-1, Math.min(1, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + (playing ? tch.strafe : 0)));
     if (playing && !locked() && cur) { // 固定できないとき：カーソルを端へ寄せた分だけ向きを変える
       const dz = v => Math.sign(v) * Math.max(0, Math.abs(v) - .18) / .82;
       P.yaw -= dz(cur.x) * Math.abs(dz(cur.x)) * dt * 3.2 + dz(cur.x) * dt * .6;
@@ -975,7 +1055,7 @@ function frame(now) {
     S.time += dt; saveT += dt; if (saveT > 5) { saveT = 0; store.set('save', { cp: S.cp, time: S.time, falls: S.falls }); }
     $('time').textContent = fmt(S.time); $('falls').textContent = '落下 ' + S.falls; }
   } else { updateDyn(S.t += 0); if (net) sendNet(); }
-  drawMate(dt, now);
+  drawMates(dt, now);
   const sp = Math.hypot(P.vx, P.vz); if (P.ground && sp > 1) bob += dt * sp * 1.6;
   camera.position.set(P.x, P.y + EYE + Math.sin(bob * 2) * .035, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
@@ -1018,7 +1098,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // 自動テスト用
-window.__g = { C, P, S, B, step, mvPos, blinkOn, windOn, spikeState, shades, respawn, near, consts: { R, H, STEP, RUN, JUMP, G, PADV }, begin, setPlaying: v => playing = v, MATE, getNet: () => net, joinRoom };
+window.__g = { C, P, S, B, step, mvPos, blinkOn, windOn, spikeState, shades, respawn, near, consts: { R, H, STEP, RUN, JUMP, G, PADV }, begin, setPlaying: v => playing = v, MATES, getNet: () => net, joinRoom };
 </script>
 </body>
 </html>
