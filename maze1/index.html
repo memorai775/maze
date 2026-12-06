@@ -817,11 +817,41 @@ const mateAv = (() => {
   return { g, lan, light, paint, x: 0, y: 0, z: 0, yaw: 0 };
 })();
 let roomNS = null;
+// claude.ai の外（普通のウェブ）では PeerJS でブラウザ同士を直接つなぐ。部屋の機能と同じ形にそろえる
+function loadScript(src) { return new Promise((ok, ng) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ng; document.head.append(s); }); }
+async function peerRoom() {
+  if (!window.Peer) await loadScript('https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js');
+  if (!window.Peer) return null;
+  const opt = Object.assign({ debug: 0 }, window.__peerOpt || {});
+  return { peerjs: true, join: (name, role) => new Promise((ok, ng) => {
+    const pe = role === 0 ? new Peer(name, opt) : new Peer(opt);
+    const conns = new Map(), pres = new Map(), hs = []; let me = null, mine = {}, done = false;
+    const row = (peer, presence, self) => ({ peer, presence, sameTab: self, isMe: self, kind: 'viewer', guest: false, by: null, updatedAt: Date.now() });
+    const snap = () => (me ? [row(me, mine, true)] : []).concat([...pres].map(([p, v]) => row(p, v, false)));
+    const fire = (j, l, u) => { const ps = snap(); hs.forEach(h => h({ peers: ps, joined: ps.filter(p => j.includes(p.peer)), left: l.map(peer => ({ peer, presence: {} })), updated: ps.filter(p => u.includes(p.peer)) })); };
+    const fail = code => { if (done) return; done = true; clearTimeout(to); try { pe.destroy(); } catch (e) { } ng({ code }); };
+    const win = () => { if (done) return; done = true; clearTimeout(to); ok(api); };
+    const to = setTimeout(() => fail('timeout'), 12000);
+    const hook = c => {
+      c.on('open', () => { conns.set(c.peer, c); c.send(mine); win(); });
+      c.on('data', d => { if (!d || typeof d !== 'object' || Array.isArray(d)) return; const isNew = !pres.has(c.peer); pres.set(c.peer, d); fire(isNew ? [c.peer] : [], [], isNew ? [] : [c.peer]); });
+      c.on('close', () => { conns.delete(c.peer); if (pres.delete(c.peer)) fire([], [c.peer], []); });
+    };
+    pe.on('open', id => { me = id; if (role === 0) win(); else hook(pe.connect(name, { reliable: true, serialization: 'json' })); });
+    pe.on('connection', c => { if (role === 0) hook(c); else c.close(); });
+    pe.on('error', e => fail(e.type));
+    pe.on('disconnected', () => { if (!pe.destroyed) try { pe.reconnect(); } catch (e) { } }); // 仲介が切れても、つながった二人の通信は続く
+    const api = { name, presence: async p => { mine = Object.assign({}, mine, p); for (const c of conns.values()) if (c.open) try { c.send(mine); } catch (e) { } },
+      onPeers: h => { hs.push(h); setTimeout(() => h({ peers: snap(), joined: snap(), left: [], updated: [] })); return () => { }; },
+      peers: snap, leave: async () => { hs.length = 0; try { pe.destroy(); } catch (e) { } }, connected: () => !pe.destroyed };
+  }) };
+}
 const num = (v, d = 0) => typeof v === 'number' && isFinite(v) ? v : d;
 const r2 = v => Math.round(v * 100) / 100;
 function netErr(t) { $('netErr').textContent = t; }
 (async () => {
   try { roomNS = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { roomNS = null; }
+  if (!roomNS) try { roomNS = await peerRoom(); } catch (e) { roomNS = null; }
   if (!roomNS) { $('netNote').textContent = 'この画面ではオンライン機能が使えない。一人で遊べる。'; return; }
   $('createBtn').disabled = $('joinBtn').disabled = false;
   $('netNote').textContent = '一人が「部屋を作る」でコードを出し、もう一人がそのコードを入れて「入る」。';
@@ -830,7 +860,8 @@ function newCode() { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; fo
 async function joinRoom(code, role) {
   if (net || !roomNS) return;
   netErr(''); $('createBtn').disabled = $('joinBtn').disabled = true;
-  let r; try { r = await roomNS.join('maze1-' + code); } catch (e) { netErr('部屋に入れなかった。少し待ってもう一度。'); $('createBtn').disabled = $('joinBtn').disabled = false; return; }
+  let r; try { r = roomNS.peerjs ? await roomNS.join('maze1-' + code, role) : await roomNS.join('maze1-' + code); }
+  catch (e) { const c = e && e.code; netErr(c === 'peer-unavailable' ? 'その部屋が見つからない。コードを確かめる。' : c === 'unavailable-id' ? 'そのコードは使われていた。もう一度「部屋を作る」。' : c === 'browser-incompatible' ? 'このブラウザでは二人用が使えない。' : '部屋に入れなかった。少し待ってもう一度。'); $('createBtn').disabled = $('joinBtn').disabled = false; return; }
   net = { r, role, code, seq: 0, evOut: [], lastS: 0, sh: null, off: 0, offOk: role === 0, t0: 0, started: false, matePeer: null, me: null, alone: false, done: false, joinedAt: performance.now(), sendT: 0 };
   mateAv.paint(1 - role);
   r.onPeers(onPeersNet, () => { if (net && net.r === r) { say('通信が切れた'); net.alone = true; } });
