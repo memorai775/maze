@@ -106,7 +106,7 @@ function buildCourse() {
   const hitsAny = (cx, cz, hx, hz, top, m) => boxes.some(b => cx + hx + m > b.min[0] && cx - hx - m < b.max[0] && cz + hz + m > b.min[2] && cz - hz - m < b.max[2] && top + 3 > b.min[1] && top - 3 < b.max[1]);
 
   // ---- 第一区：霧の迷宮 ----
-  const N = 15, S = 6, E = [], So = [], vis = [];
+  const N = 31, S = 6, E = [], So = [], vis = [];
   for (let j = 0; j < N; j++) { E.push(Array(N).fill(true)); So.push(Array(N).fill(true)); vis.push(Array(N).fill(false)); }
   const st = [[0, 0]]; vis[0][0] = true;
   while (st.length) {
@@ -117,7 +117,7 @@ function buildCourse() {
     if (dx === 1) E[j][i] = false; if (dx === -1) E[j][a] = false; if (dy === 1) So[j][i] = false; if (dy === -1) So[b][i] = false;
     vis[b][a] = true; st.push([a, b]);
   }
-  for (let k = 0; k < 24; k++) { const i = Math.floor(rng() * (N - 1)), j = Math.floor(rng() * (N - 1)); if (rng() < .5) E[j][i] = false; else So[j][i] = false; }
+  for (let k = 0; k < 75; k++) { const i = Math.floor(rng() * (N - 1)), j = Math.floor(rng() * (N - 1)); if (rng() < .5) E[j][i] = false; else So[j][i] = false; }
   E[N - 1][N - 1] = false; // 出口（東）
   const W = N * S;
   add(W / 2, 0, W / 2, W, W, 'floor', 1);
@@ -134,7 +134,7 @@ function buildCourse() {
     path.forEach(([i, j]) => wp(i * S + S / 2, 0, j * S + S / 2, 0));
     const dead = [];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if ((i | j) === 0 || (i === N - 1 && j === N - 1)) continue; const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => open(i, j, dx, dy)).length; if (n === 1) dead.push([i, j]); }
-    dead.sort(() => rng() - .5).slice(0, 12).forEach(([i, j]) => lamps.push({ x: i * S + S / 2, y: 2.2, z: j * S + S / 2, fake: true }));
+    dead.sort(() => rng() - .5).slice(0, 32).forEach(([i, j]) => lamps.push({ x: i * S + S / 2, y: 2.2, z: j * S + S / 2, fake: true }));
   }
   cp(3, 0, 3, 0);
   add(W + 4, 0, W - 3, 8, 6, 'floor', 1);
@@ -160,7 +160,7 @@ function buildCourse() {
     }
     if (p !== from) lamps.push({ x: p.x, y: p.top + 1.6, z: p.z, fake: true });
   };
-  for (let k = 0; k < 38; k++) {
+  for (let k = 0; k < 120; k++) {
     if (k % 9 === 5) { // 細い梁
       const L = 6 + rng() * 4;
       add(prev.x + prev.hx + L / 2, prev.top, prev.z, L, .45, 'beam', .35);
@@ -172,7 +172,8 @@ function buildCourse() {
     if (prev.hz < .5) head = 0;
     const n = stoneStep(prev, head, 1.7 + rng() * 1.0, g, rise);
     add(n.x, n.top, n.z, n.hx * 2, n.hz * 2, 'stone', 1.2); wp(n.x, n.top, n.z, 1);
-    if (k === 3 || k === 11 || k === 19 || k === 27 || k === 34) decoy(n, head + (rng() < .5 ? 1.35 : -1.35));
+    if (k % 30 === 28) cp(n.x, n.top, n.z, 1, `第二区　奈落の飛び石・${['', '二', '三', '四', '五'][(k + 2) / 30]}`);
+    if (k % 8 === 3) decoy(n, head + (rng() < .5 ? 1.35 : -1.35));
     prev = n;
   }
   { const n = { x: prev.x + prev.hx + 2 + 4, z: prev.z, top: prev.top + .4, hx: 4, hz: 4 }; add(n.x, n.top, n.z, 8, 8, 'stone', 2); wp(n.x, n.top, n.z, 1); prev = n; }
@@ -182,9 +183,10 @@ function buildCourse() {
   let Y = prev.top, Z = prev.z, x = prev.x + 4;
   add(x + 7, Y, Z, 14, .5, 'beam', .35); wp(x + .4, Y, Z, 2); wp(x + 13.6, Y, Z, 2); x += 14;
   add(x + 2, Y, Z, 4, 4); wp(x + 2, Y, Z, 2); x += 4;
-  for (let i = 0; i < 7; i++) { const cx = x + .6 + 1.1 + i * 2.8; add(cx, Y, Z, 2.2, 2.2, 'crumble', .6); wp(cx, Y, Z, 2); }
-  x += .6 + 7 * 2.8 - .6 + .6;
+  const NC = 13; for (let i = 0; i < NC; i++) { const cx = x + .6 + 1.1 + i * 2.8; add(cx, Y, Z, 2.2, 2.2, 'crumble', .6); wp(cx, Y, Z, 2); }
+  x += .6 + NC * 2.8 - .6 + .6;
   add(x + 2, Y, Z, 4, 4); wp(x + 2, Y, Z, 2); x += 4;
+  for (let rep = 0; rep < 2; rep++) {
   { const m = add(0, 0, 0, 3, 3, 'move', .5, { mv: { a: [x + 1.7, Y, Z], b: [x + 14 - 1.7, Y, Z], per: 8, ph: 0 } }); route.push({ ride: m.id, zone: 2 }); x += 14; }
   add(x + 2.5, Y, Z, 5, 5); wp(x + 2.5, Y, Z, 2); x += 5;
   { const m = add(0, 0, 0, 3, 3, 'move', .5, { mv: { a: [x + 1.7, Y, Z], b: [x + 1.7, Y + 12, Z], per: 10, ph: .3 } }); route.push({ ride: m.id, zone: 2 }); x += 3.4; }
@@ -194,42 +196,44 @@ function buildCourse() {
   { const m1 = add(0, 0, 0, 2.8, 2.8, 'move', .5, { mv: { a: [x + 1.8, Y, Z], b: [x + 1.8, Y, Z + 8], per: 8, ph: 0 } });
     const m2 = add(0, 0, 0, 2.8, 2.8, 'move', .5, { mv: { a: [x + 1.8 + 3.8, Y, Z], b: [x + 1.8 + 3.8, Y, Z - 8], per: 8, ph: -.05 } });
     route.push({ hop: [m1.id, m2.id], zone: 2 }); wp(x + 1.8, Y, Z, 2); wp(x + 5.6, Y, Z, 2); x += 1.8 + 3.8 + 1.4 + 1.6; }
+  if (!rep) { add(x + 2.5, Y, Z, 5, 5); wp(x + 2.5, Y, Z, 2); cp(x + 2.5, Y, Z, 2, '第三区　崩落橋・後半'); x += 5; }
+  }
   add(x + 4, Y, Z, 8, 8, 'stone', 2); wp(x + 4, Y, Z, 2); x += 8;
 
   // ---- 第四区：狂い回廊（理不尽な仕掛けの詰め合わせ） ----
   cp(x - 4, Y, Z, 3);
   { // 見えない橋：近づくまで見えない
-    let cx = 0; for (let i = 0; i < 6; i++) { cx = x + 1.6 + .8 + i * 3.2; add(cx, Y, Z, 1.6, 1.6, 'ghost', .5); wp(cx, Y, Z, 3); }
+    let cx = 0; for (let i = 0; i < 15; i++) { cx = x + 1.6 + .8 + i * 3.2; const gz = Z + (i % 4 === 3 ? 1.2 : i % 4 === 1 ? -1.2 : 0); add(cx, Y, gz, 1.6, 1.6, 'ghost', .5); wp(cx, Y, gz, 3); }
     x = cx + .8; add(x + 1.6 + 2, Y, Z, 4, 4); wp(x + 3.6, Y, Z, 3); x += 1.6 + 4; }
   { // 偽の足場：左右どちらかは乗るとすり抜ける
-    let cx = 0; for (let i = 0; i < 6; i++) { cx = x + 1.4 + .9 + i * 3.0; const sd = rng() < .5 ? 1 : -1;
+    let cx = 0; for (let i = 0; i < 11; i++) { cx = x + 1.4 + .9 + i * 3.0; const sd = rng() < .5 ? 1 : -1;
       add(cx, Y, Z + sd * 1.3, 1.8, 1.8, 'stone', 1); add(cx, Y, Z - sd * 1.3, 1.8, 1.8, 'fake', 1, { active: false }); wp(cx, Y, Z + sd * 1.3, 3); }
     x = cx + .9; add(x + 1.4 + 2, Y, Z, 4, 4); wp(x + 3.4, Y, Z, 3); x += 1.4 + 4; }
   { // 消える足場：波のように順に現れて消える
-    let cx = 0; for (let i = 0; i < 7; i++) { cx = x + 1.4 + .9 + i * 3.0; const b = add(cx, Y, Z, 1.8, 1.8, 'blink', .5, { bl: { per: 3.8, on: 2.4, ph: -i * .85 } }); route.push({ blinkNext: b.id, zone: 3 }); wp(cx, Y, Z, 3); }
+    let cx = 0; for (let i = 0; i < 12; i++) { cx = x + 1.4 + .9 + i * 3.0; const b = add(cx, Y, Z, 1.8, 1.8, 'blink', .5, { bl: { per: 3.8, on: 2.4, ph: -i * .85 } }); route.push({ blinkNext: b.id, zone: 3 }); wp(cx, Y, Z, 3); }
     x = cx + .9; add(x + 1.4 + 2.5, Y, Z, 5, 5); wp(x + 3.9, Y, Z, 3); cp(x + 3.9, Y, Z, 3, '第四区　狂い回廊・中程'); x += 1.4 + 5; }
   { // 押し出す柱：細い梁を横切る柱に当たると落とされる
-    add(x + 10, Y, Z, 20, .6, 'beam', .35); wp(x + .4, Y, Z, 3);
-    for (let k = 0; k < 3; k++) { const lx = x + 5 + k * 5, sd = k % 2 ? -1 : 1;
-      const b = add(0, 0, 0, 1.0, 1.2, 'push', 1.5, { mv: { a: [lx, Y + 1.5, Z + sd * 2.6], b: [lx, Y + 1.5, Z - sd * 2.6], per: 3.4 + k * .4, ph: k * .27 } });
+    add(x + 25, Y, Z, 50, .6, 'beam', .35); wp(x + .4, Y, Z, 3);
+    for (let k = 0; k < 9; k++) { const lx = x + 5 + k * 5, sd = k % 2 ? -1 : 1;
+      const b = add(0, 0, 0, 1.0, 1.2, 'push', 1.5, { mv: { a: [lx, Y + 1.5, Z + sd * 2.6], b: [lx, Y + 1.5, Z - sd * 2.6], per: 3.4 + (k % 3) * .4, ph: k * .27 } });
       wp(lx - 1.3, Y, Z, 3); route.push({ clear: b.id, zone: 3 }); wp(lx + 1.3, Y, Z, 3); }
-    wp(x + 19.6, Y, Z, 3); x += 20; add(x + 2, Y, Z, 4, 4); wp(x + 2, Y, Z, 3); x += 4; }
+    wp(x + 49.6, Y, Z, 3); x += 50; add(x + 2, Y, Z, 4, 4); wp(x + 2, Y, Z, 3); x += 4; }
   { // 突風の梁：風よけの足場で待ち、凪の間に渡る
-    for (let k = 0; k < 3; k++) { const sd = k % 2 ? -1 : 1;
+    for (let k = 0; k < 5; k++) { const sd = k % 2 ? -1 : 1;
       add(x + 2.5, Y, Z, 5, .6, 'beam', .35);
-      winds.push({ x0: x, x1: x + 5, z0: Z - 4, z1: Z + 4, y0: Y - 2, y1: Y + 5, dir: [0, sd], str: 6.5, per: 3.6 + k * .3, calm: 2.1, ph: k * .31 });
+      winds.push({ x0: x, x1: x + 5, z0: Z - 4, z1: Z + 4, y0: Y - 2, y1: Y + 5, dir: [0, sd], str: 6.5, per: 3.6 + (k % 3) * .3, calm: 2.1, ph: k * .31 });
       route.push({ calm: winds.length - 1, zone: 3 }); add(x + 5 + 1.2, Y, Z, 2.4, 2.4); wp(x + 6.2, Y, Z, 3); x += 7.4; }
     add(x + 2, Y, Z, 4, 4); wp(x + 2, Y, Z, 3); x += 4; }
   { // 氷の飛び石：滑って止まれない
-    let cx = 0; for (let i = 0; i < 5; i++) { cx = x + 1.5 + 1 + i * 3.4; add(cx, Y, Z, 2, 2, 'ice', .6); route.push({ x: cx, y: Y, z: Z, zone: 3, loose: true }); }
+    let cx = 0; for (let i = 0; i < 12; i++) { cx = x + 1.5 + 1 + i * 3.4; add(cx, Y, Z, 2, 2, 'ice', .6); route.push({ x: cx, y: Y, z: Z, zone: 3, loose: true }); }
     x = cx + 1; add(x + 1.5 + 2, Y, Z, 4, 4); wp(x + 3.5, Y, Z, 3); x += 1.5 + 4; }
   { // 逆走床：後ろへ流れる
-    add(x + 7, Y, Z, 14, 1.4, 'belt', .4, { belt: [-4.2, 0] }); wp(x + .4, Y, Z, 3); wp(x + 13.6, Y, Z, 3); x += 14; }
+    add(x + 12, Y, Z, 24, 1.4, 'belt', .4, { belt: [-4.2, 0] }); wp(x + .4, Y, Z, 3); wp(x + 23.6, Y, Z, 3); x += 24; }
   add(x + 4, Y, Z, 8, 8, 'stone', 2); wp(x + 4, Y, Z, 3); x += 8;
 
   // ---- 第五区：大塔 ----
   cp(x - 4, Y, Z, 4);
-  const O = 7.1, TX = x + 2 + 1.1 + O, TZ = Z, per = 8 * O, NL = 62, PITCH = 3.55, RISE = .78;
+  const O = 7.1, TX = x + 2 + 1.1 + O, TZ = Z, per = 8 * O, NL = 170, PITCH = 3.55, RISE = .78;
   const perim = p => { p = ((p % per) + per) % per; // 西の中央から北へ回る
     if (p < O) return [TX - O, TZ - p]; p -= O;
     if (p < 2 * O) return [TX - O + p, TZ - O]; p -= 2 * O;
@@ -242,10 +246,9 @@ function buildCourse() {
     let kind = 'stone', sz = 2.2;
     if (i % 9 === 5) kind = 'crumble';
     if (i % 13 === 8) sz = 1.2;
-    if (i === 24 || i === 44) sz = 3.6;
+    if (i % 20 === 4 && i > 4) sz = 3.6;
     add(lx, top, lz, sz, sz, kind, kind === 'crumble' ? .6 : 1.4); wp(lx, top, lz, 4);
-    if (i === 24) cp(lx, top, lz, 4, '第五区　大塔・中層');
-    if (i === 44) cp(lx, top, lz, 4, '第五区　大塔・上層');
+    if (i % 20 === 4 && i > 4) cp(lx, top, lz, 4, `第五区　大塔・${['', '二', '三', '四', '五', '六', '七', '八', '九'][(i - 4) / 20]}層`);
     lastTop = top;
   }
   const roof = lastTop + .7;
@@ -253,8 +256,8 @@ function buildCourse() {
 
   // ---- 第六区：天空回廊 ----
   cp(TX + 2, roof, TZ, 5);
-  const G = 8, SP = 10, ox = TX + 6 + 8.5, oz = TZ - 3 * SP;
-  const ENT = 3; const nh = []; for (let j = 0; j < G; j++) { nh.push([]); for (let i = 0; i < G; i++) nh[j].push(roof + .4 + rng() * 2.2); }
+  const G = 14, SP = 10, ox = TX + 6 + 8.5, oz = TZ - 6 * SP;
+  const ENT = 6; const nh = []; for (let j = 0; j < G; j++) { nh.push([]); for (let i = 0; i < G; i++) nh[j].push(roof + .4 + rng() * 2.2); }
   const node = (i, j) => ({ x: ox + i * SP, z: oz + j * SP, top: nh[j][i], h: 1.5 });
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const n = node(i, j); add(n.x, n.top, n.z, 3, 3, 'node', 30); }
   const link = new Set(), lk = (a, b) => a < b ? a + '-' + b : b + '-' + a;
@@ -263,7 +266,7 @@ function buildCourse() {
       const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [i + dx, j + dy]).filter(([a, b]) => a >= 0 && b >= 0 && a < G && b < G && !v.has(b * G + a));
       if (!nb.length) { stk.pop(); continue; }
       const [a, b] = nb[Math.floor(rng() * nb.length)]; link.add(lk(j * G + i, b * G + a)); v.add(b * G + a); stk.push([a, b]); }
-    for (let k = 0; k < 10; k++) { const i = Math.floor(rng() * (G - 1)), j = Math.floor(rng() * (G - 1)); if (rng() < .5) link.add(lk(j * G + i, j * G + i + 1)); else link.add(lk(j * G + i, (j + 1) * G + i)); } }
+    for (let k = 0; k < 30; k++) { const i = Math.floor(rng() * (G - 1)), j = Math.floor(rng() * (G - 1)); if (rng() < .5) link.add(lk(j * G + i, j * G + i + 1)); else link.add(lk(j * G + i, (j + 1) * G + i)); } }
   const edgeWps = {};
   const buildEdge = (A, B, key) => {
     const ax = Math.abs(B.x - A.x) > Math.abs(B.z - A.z), dir = ax ? Math.sign(B.x - A.x) : Math.sign(B.z - A.z);
