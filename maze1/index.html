@@ -19,6 +19,15 @@ canvas{display:block}
 #stat{position:absolute;right:18px;top:14px;text-align:right;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
 #stat b{display:block;font-size:22px;font-weight:700;letter-spacing:.04em}
 #stat span{font-size:11px;color:var(--mute);letter-spacing:.08em}
+#mate{display:block;margin-top:6px;font-size:12px;color:var(--ink);letter-spacing:.06em}
+#mate i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.duo{margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
+.duo h3{font-family:'Shippori Mincho B1',serif;font-weight:600;font-size:14px;letter-spacing:.24em;color:var(--gold2);margin-bottom:10px}
+.duo input{font-family:inherit;font-size:15px;letter-spacing:.3em;width:110px;padding:10px 12px;background:#151917;border:1px solid #3a3f3b;color:var(--ink);text-transform:lowercase}
+.duo .note{font-size:12px;color:var(--mute);margin-top:10px;line-height:1.7}
+.duo .err{font-size:12px;color:#c8664f;margin-top:6px;min-height:1em}
+.code{font-family:'Shippori Mincho B1',serif;font-size:40px;letter-spacing:.3em;color:#e3d3ac;margin:8px 0 14px}
+button:disabled{opacity:.4;cursor:default}
 #cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#b9b3a6aa}
 #msg{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);font-family:'Shippori Mincho B1',serif;font-weight:600;font-size:18px;letter-spacing:.14em;color:var(--ink);text-shadow:0 1px 4px #000;opacity:0;transition:opacity .5s;white-space:nowrap}
 #msg.on{opacity:1}
@@ -41,7 +50,7 @@ button.main{border-color:var(--gold);color:#e3d3ac}
 <body>
 <div id="hud">
   <div id="zone">—<small></small></div>
-  <div id="stat"><b id="time">0:00.0</b><span id="falls">落下 0</span></div>
+  <div id="stat"><b id="time">0:00.0</b><span id="falls">落下 0</span><span id="mate"></span></div>
   <div id="cross"></div>
   <div id="msg"></div>
 </div>
@@ -58,14 +67,24 @@ button.main{border-color:var(--gold);color:#e3d3ac}
     <span><kbd>Esc</kbd></span><span>中断</span>
     <span></span><span>キーボードの W A S D・Space・R も使える</span>
   </div>
-  <div class="btns"><button class="main" id="startBtn">始める</button><button id="contBtn" style="display:none">続きから</button></div>
+  <div class="btns"><button class="main" id="startBtn">一人で始める</button><button id="contBtn" style="display:none">続きから</button></div>
+  <div class="duo"><h3>二 人 で 挑 む</h3>
+    <div class="btns"><button id="createBtn" disabled>部屋を作る</button><input id="codeIn" maxlength="4" placeholder="コード"><button id="joinBtn" disabled>入る</button></div>
+    <div class="note" id="netNote">オンライン機能を確認中…</div><div class="err" id="netErr"></div>
+  </div>
+</div></div>
+<div class="ov hide" id="wait"><div class="card">
+  <h1 style="font-size:28px" id="waitHead">相方を待つ</h1><h2>部 屋 の コ ー ド</h2>
+  <div class="code" id="codeShow"></div>
+  <p>相方はこのページを開き、このコードを入れて「入る」。<br>二人そろうと三つ数えて始まる。時計と仕掛けは二人で共通、標と落下は各自。</p>
+  <div class="btns" style="margin-top:18px"><button class="main" id="copyBtn">コードをコピー</button><button id="waitLeave">やめる</button></div>
 </div></div>
 <div class="ov hide" id="pause"><div class="card">
   <h1 style="font-size:30px">中断</h1><h2 id="pzone"></h2>
   <div class="btns"><button class="main" id="resumeBtn">再開</button><button id="backBtn">標へ戻る</button><button id="restartBtn">最初から</button></div>
 </div></div>
 <div class="ov hide" id="clear"><div class="card">
-  <h1 style="font-size:36px">踏破</h1><h2>灯 台 に 至 っ た</h2>
+  <h1 style="font-size:36px">踏破</h1><h2 id="clearSub">灯 台 に 至 っ た</h2>
   <div class="res"><span>記録</span><b id="rTime"></b><span>落下</span><b id="rFalls"></b><span>自己最高</span><b id="rBest"></b></div>
   <div class="btns"><button class="main" id="againBtn">もう一度</button></div>
 </div></div>
@@ -453,7 +472,7 @@ function step(dt, inp) {
   }
   const g = P.ground;
   if (g) {
-    if ((g.kind === 'crumble' || g.kind === 'trap') && !g.trig) g.trig = S.t;
+    if ((g.kind === 'crumble' || g.kind === 'trap') && !g.trig) { g.trig = S.t; netEv({ k: 'trig', id: g.id, t: S.t }); }
     if (g.kind === 'pad') { P.vy = PADV; P.ground = null; S.kick = 1; }
   }
   // 標・落下・灯台
@@ -473,8 +492,9 @@ function spikeState(sp, t) { const u = ((t / sp.per + sp.ph) % 1 + 1) % 1, on = 
 const shades = C.shadeStart.map(s => { const L = C.levels[s.lv]; return { lv: s.lv, i: s.i, j: s.j, pi: -1, pj: -1, ti: s.i, tj: s.j, x: L.x0 + s.i * 6 + 3, z: L.z0 + s.j * 6 + 3, y: L.y, chase: false, flinch: 0 }; });
 function shadeNext(sh) {
   const L = C.levels[sh.lv], N = L.N, D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-  const pi = Math.floor((P.x - L.x0) / 6), pj = Math.floor((P.z - L.z0) / 6);
-  sh.chase = Math.abs(P.y - L.y) < 2.5 && pi >= 0 && pj >= 0 && pi < N && pj < N && Math.hypot(P.x - sh.x, P.z - sh.z) < 16;
+  const cands = [P].concat(mateOn() ? [MATE] : []).filter(q => Math.abs(q.y - L.y) < 2.5).sort((a, b) => Math.hypot(a.x - sh.x, a.z - sh.z) - Math.hypot(b.x - sh.x, b.z - sh.z));
+  const Q = cands[0] || P, pi = Math.floor((Q.x - L.x0) / 6), pj = Math.floor((Q.z - L.z0) / 6);
+  sh.chase = !!cands[0] && pi >= 0 && pj >= 0 && pi < N && pj < N && Math.hypot(Q.x - sh.x, Q.z - sh.z) < 16;
   if (sh.chase) { // 迷路の道に沿って最短で近づく
     const prev = new Map([[sh.i + ',' + sh.j, null]]), q = [[sh.i, sh.j]]; let found = null;
     while (q.length && !found) { const [i, j] = q.shift(); for (const [dx, dy] of D) { const a = i + dx, b = j + dy, k = a + ',' + b; if (prev.has(k) || !L.open(i, j, dx, dy)) continue; prev.set(k, [i, j]); if (a === pi && b === pj) { found = [a, b]; break; } q.push([a, b]); } }
@@ -484,18 +504,28 @@ function shadeNext(sh) {
   const fw = nb.filter(([a, b]) => a !== sh.pi || b !== sh.pj), pick = (fw.length ? fw : nb);
   const [a, b] = pick[Math.floor(Math.random() * pick.length)] || [sh.i, sh.j]; sh.ti = a; sh.tj = b;
 }
+function faces(Q, sh) { const vx = sh.x - Q.x, vz = sh.z - Q.z, pd = Math.hypot(vx, vz); return pd < 9 && Math.abs(Q.y - sh.y) < 2.5 && (-Math.sin(Q.yaw) * vx - Math.cos(Q.yaw) * vz) / (pd || 1) > .82; }
 function updateShades(dt) {
+  if (net && net.role === 1) { // 相方の画面：影の位置は部屋を作った側から受け取り、捕まったかだけ自分で判定
+    shades.forEach((sh, i) => { const t = net.sh && net.sh[i]; if (!t) return; sh.x += (t[0] - sh.x) * Math.min(1, dt * 10); sh.z += (t[1] - sh.z) * Math.min(1, dt * 10); sh.flinch = t[2]; if (Math.hypot(t[0] - sh.x, t[1] - sh.z) > 6) { sh.x = t[0]; sh.z = t[1]; } });
+    shades.forEach((sh, i) => { if (!S.noShade && !sh.gone && Math.hypot(sh.x - P.x, sh.z - P.z) < .85 && Math.abs(P.y - sh.y) < 1.6) { hurt('影に捕まった。標へ戻る'); netEv({ k: 'scatter', i }); sh.gone = 2; } if (sh.gone) sh.gone = Math.max(0, sh.gone - dt); });
+    return;
+  }
   for (const sh of shades) {
     const L = C.levels[sh.lv], tx = L.x0 + sh.ti * 6 + 3, tz = L.z0 + sh.tj * 6 + 3, dx = tx - sh.x, dz = tz - sh.z, d = Math.hypot(dx, dz);
-    const vx = sh.x - P.x, vz = sh.z - P.z, pd = Math.hypot(vx, vz), facing = pd < 9 && Math.abs(P.y - sh.y) < 2.5 && (-Math.sin(P.yaw) * vx - Math.cos(P.yaw) * vz) / (pd || 1) > .82;
+    const pd = Math.hypot(sh.x - P.x, sh.z - P.z), facing = faces(P, sh) || (mateOn() && faces(MATE, sh));
     sh.flinch += ((facing ? 1 : 0) - sh.flinch) * Math.min(1, dt * 5);
     const sp = (sh.chase ? 3.7 : 2.0) * (1 - .8 * sh.flinch);
     if (d < sp * dt + 1e-3) { sh.x = tx; sh.z = tz; sh.pi = sh.i; sh.pj = sh.j; sh.i = sh.ti; sh.j = sh.tj; shadeNext(sh); }
     else { sh.x += dx / d * sp * dt; sh.z += dz / d * sp * dt; }
-    if (!S.noShade && pd < .85 && Math.abs(P.y - sh.y) < 1.6) { hurt('影に捕まった。標へ戻る'); // 捕まえた影は遠くへ散る
-      const L2 = C.levels[sh.lv]; sh.i = sh.ti = Math.floor(Math.random() * L2.N); sh.j = sh.tj = Math.floor(Math.random() * L2.N); sh.x = L2.x0 + sh.i * 6 + 3; sh.z = L2.z0 + sh.j * 6 + 3; }
+    if (!S.noShade && pd < .85 && Math.abs(P.y - sh.y) < 1.6) { hurt('影に捕まった。標へ戻る'); scatter(sh); }
   }
 }
+function scatter(sh) { const L2 = C.levels[sh.lv]; sh.i = sh.ti = Math.floor(Math.random() * L2.N); sh.j = sh.tj = Math.floor(Math.random() * L2.N); sh.x = L2.x0 + sh.i * 6 + 3; sh.z = L2.z0 + sh.j * 6 + 3; } // 捕まえた影は遠くへ散る
+// ---- 二人用：相方の状態と、送る出来事 ----
+let net = null; const MATE = { x: 0, y: -999, z: 0, yaw: 0, pitch: 0, mv: 0, cp: 0, goal: 0, falls: 0, seen: 0 };
+const mateOn = () => !!(net && net.started && performance.now() - MATE.seen < 4000);
+function netEv(e) { if (!net) return; e.s = ++net.seq; net.evOut.push(e); net.evOut = net.evOut.slice(-24); }
 function respawn() { const c = C.cps[S.cp]; P.x = c.x; P.y = c.y + .01; P.z = c.z; P.vx = P.vy = P.vz = 0; P.ground = null; const nx = C.route.find(r => r.x !== undefined && r.zone >= c.zone && Math.hypot(r.x - c.x, r.z - c.z) > 3); if (nx) P.yaw = Math.atan2(-(nx.x - c.x), -(nx.z - c.z)); if (typeof showZone === 'function' && window.__g) showZone(); }
 
 // ================= 描画 =================
@@ -742,17 +772,19 @@ document.addEventListener('pointerlockchange', () => { if (!locked()) mL = false
 let msgT = 0; function say(t) { const m = $('msg'); m.textContent = t; m.classList.add('on'); clearTimeout(msgT); msgT = setTimeout(() => m.classList.remove('on'), 2600); }
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('maze1.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('maze1.' + k, JSON.stringify(v)); } catch (e) { } } };
 function showZone() { const z = C.cps[S.cp]; $('zone').firstChild.textContent = z.name; $('zone').lastChild.textContent = ZONES[z.zone].sub; }
-function onCp(i) { paintCps(); showZone(); say(i && C.cps[i].zone !== C.cps[i - 1].zone ? C.cps[i].name.replace('　', '「') + '」' : '標に触れた'); store.set('save', { cp: S.cp, time: S.time, falls: S.falls }); }
+function onCp(i) { paintCps(); showZone(); say(i && C.cps[i].zone !== C.cps[i - 1].zone ? C.cps[i].name.replace('　', '「') + '」' : '標に触れた'); if (!net) store.set('save', { cp: S.cp, time: S.time, falls: S.falls }); }
 function onFall() { say('落ちた。標へ戻る'); }
 function onHurt(m) { say(m); }
 function onWarp() { say('──どこかへ飛ばされた'); }
 function onClear() {
+  if (net) { S.goalAt = S.time; say('灯台に着いた。相方を待つ'); return; }
   playing = false; if (document.pointerLockElement) document.exitPointerLock();
   const best = store.get('best'); if (!best || S.time < best) store.set('best', S.time); store.set('save', null);
   $('rTime').textContent = fmt(S.time); $('rFalls').textContent = S.falls + ' 回'; $('rBest').textContent = fmt(Math.min(best || 1e9, S.time)); $('clear').classList.remove('hide');
 }
 const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 function begin(save) {
+  leaveNet(); $('clearSub').textContent = '灯 台 に 至 っ た';
   S.cp = save ? save.cp : 0; S.time = save ? save.time : 0; S.falls = save ? save.falls : 0; S.cleared = false;
   respawn(); paintCps(); showZone(); ['title', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); playing = true;
   lockMouse();
@@ -764,9 +796,130 @@ $('contBtn').onclick = () => begin(store.get('save'));
 if (store.get('save')) $('contBtn').style.display = '';
 $('resumeBtn').onclick = () => { $('pause').classList.add('hide'); playing = true; lockMouse(); };
 $('backBtn').onclick = () => { respawn(); $('resumeBtn').onclick(); };
-$('restartBtn').onclick = () => { store.set('save', null); begin(null); };
-$('againBtn').onclick = () => begin(null);
+$('restartBtn').onclick = () => { if (net) { backToTitle(); return; } store.set('save', null); begin(null); };
+$('againBtn').onclick = () => { if (net) { backToTitle(); $('againBtn').textContent = 'もう一度'; return; } begin(null); };
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+// ================= 二人用（オンライン） =================
+// 相方の姿：外套・頭・手に提げたランタン。その灯りは自分の世界も照らす
+const COL = [0xa8463c, 0x3f68a8], NAME = ['あか', 'あお'];
+const mateAv = (() => {
+  const g = new THREE.Group(), cloak = new THREE.MeshStandardMaterial({ color: COL[1], roughness: .85 });
+  const body = new THREE.Mesh(new THREE.ConeGeometry(.36, 1.3, 14), cloak); body.position.y = .65; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.2, 14, 12), new THREE.MeshStandardMaterial({ color: 0xd8c2a4, roughness: .8 })); head.position.y = 1.47; g.add(head);
+  const hood = new THREE.Mesh(new THREE.SphereGeometry(.23, 14, 12, 0, Math.PI * 2, 0, Math.PI * .55), cloak); hood.position.y = 1.5; hood.rotation.x = .25; g.add(hood);
+  const lan = makeLantern(1.15); lan.pivot.position.set(.34, 1.02, -.18); g.add(lan.pivot);
+  const light = new THREE.PointLight(0xffb469, 0, 11, 1.6); light.position.set(.34, .78, -.18); g.add(light);
+  const tagC = document.createElement('canvas'); tagC.width = 128; tagC.height = 48;
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(tagC), transparent: true, depthWrite: false, fog: false })); tag.scale.set(.9, .34, 1); tag.position.y = 2.05; g.add(tag);
+  g.visible = false; scene.add(g);
+  const paint = role => { cloak.color.set(COL[role]); const c = tagC.getContext('2d'); c.clearRect(0, 0, 128, 48); c.font = '600 30px serif'; c.textAlign = 'center'; c.fillStyle = '#' + COL[role].toString(16).padStart(6, '0'); c.fillText(NAME[role], 64, 36); tag.material.map.needsUpdate = true; };
+  return { g, lan, light, paint, x: 0, y: 0, z: 0, yaw: 0 };
+})();
+let roomNS = null;
+const num = (v, d = 0) => typeof v === 'number' && isFinite(v) ? v : d;
+const r2 = v => Math.round(v * 100) / 100;
+function netErr(t) { $('netErr').textContent = t; }
+(async () => {
+  try { roomNS = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { roomNS = null; }
+  if (!roomNS) { $('netNote').textContent = 'この画面ではオンライン機能が使えない。一人で遊べる。'; return; }
+  $('createBtn').disabled = $('joinBtn').disabled = false;
+  $('netNote').textContent = '一人が「部屋を作る」でコードを出し、もう一人がそのコードを入れて「入る」。';
+})();
+function newCode() { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+async function joinRoom(code, role) {
+  if (net || !roomNS) return;
+  netErr(''); $('createBtn').disabled = $('joinBtn').disabled = true;
+  let r; try { r = await roomNS.join('maze1-' + code); } catch (e) { netErr('部屋に入れなかった。少し待ってもう一度。'); $('createBtn').disabled = $('joinBtn').disabled = false; return; }
+  net = { r, role, code, seq: 0, evOut: [], lastS: 0, sh: null, off: 0, offOk: role === 0, t0: 0, started: false, matePeer: null, me: null, alone: false, done: false, joinedAt: performance.now(), sendT: 0 };
+  mateAv.paint(1 - role);
+  r.onPeers(onPeersNet, () => { if (net && net.r === r) { say('通信が切れた'); net.alone = true; } });
+  $('title').classList.add('hide'); $('wait').classList.remove('hide');
+  $('codeShow').textContent = code;
+  $('waitHead').textContent = role === 0 ? '相方を待つ' : '部屋に入っている…';
+  sendNet(true);
+}
+function leaveNet() {
+  if (!net) return; const r = net.r; net = null; try { r.leave(); } catch (e) { }
+  mateAv.g.visible = false; mateAv.light.intensity = 0; $('mate').textContent = ''; MATE.seen = 0; MATE.goal = 0;
+  $('restartBtn').textContent = '最初から'; $('createBtn').disabled = $('joinBtn').disabled = !roomNS;
+}
+function backToTitle() { leaveNet(); playing = false; if (document.pointerLockElement) document.exitPointerLock(); ['wait', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); $('title').classList.remove('hide'); }
+function sendNet(force) {
+  const now = performance.now(); if (!force && now - net.sendT < 66) return; net.sendT = now;
+  const pr = { role: net.role, mate: net.matePeer, t0: net.t0, now: Date.now(), ev: net.evOut,
+    p: [r2(P.x), r2(P.y), r2(P.z), r2(P.yaw), r2(P.pitch), Math.hypot(P.vx, P.vz) > 1 && P.ground ? 1 : 0, S.cp, S.falls, S.goalAt != null ? 1 : 0, r2(S.goalAt || 0)] };
+  if (net.role === 0) pr.sh = shades.map(s => [r2(s.x), r2(s.z), r2(s.flinch)]);
+  net.r.presence(pr).catch(() => { });
+}
+function onPeersNet(ch) {
+  if (!net) return;
+  const me = ch.peers.find(p => p.sameTab); if (me) net.me = me.peer;
+  const others = ch.peers.filter(p => !p.sameTab && p.presence && (p.presence.role === 0 || p.presence.role === 1));
+  if (!net.matePeer) {
+    if (net.role === 0) { const g = others.find(p => p.presence.role === 1 && (!p.presence.mate || p.presence.mate === net.me)); if (g) { net.matePeer = g.peer; if (!net.t0) { net.t0 = Date.now() + 3500; startCoop(); } sendNet(true); } }
+    else { const h = others.find(p => p.presence.role === 0); if (h) { if (h.presence.mate && h.presence.mate !== net.me) { backToTitle(); netErr('その部屋はもう二人そろっている。'); return; } if (h.presence.mate === net.me) net.matePeer = h.peer; } }
+  }
+  if (ch.left.some(p => p.peer === net.matePeer)) { if (!net.alone) say('相方が抜けた。一人で続ける'); net.alone = true; if (net.role === 1) net.role = 0; }
+  const m = others.find(p => p.peer === net.matePeer); if (!m) return;
+  const pr = m.presence, p = Array.isArray(pr.p) ? pr.p : [];
+  MATE.x = num(p[0]); MATE.y = num(p[1], -999); MATE.z = num(p[2]); MATE.yaw = num(p[3]); MATE.pitch = num(p[4]); MATE.mv = num(p[5]);
+  MATE.cp = Math.max(0, Math.min(C.cps.length - 1, Math.floor(num(p[6])))); MATE.falls = Math.max(0, Math.floor(num(p[7]))); MATE.goal = num(p[8]); MATE.goalAt = num(p[9]); MATE.seen = performance.now();
+  if (net.role === 1 && !net.alone) {
+    const o = num(pr.now) - Date.now(); net.off = net.offOk ? net.off + (o - net.off) * .2 : o; net.offOk = true;
+    if (Array.isArray(pr.sh)) net.sh = pr.sh.map(s => Array.isArray(s) ? [num(s[0]), num(s[1]), Math.max(0, Math.min(1, num(s[2])))] : null);
+    if (!net.started && num(pr.t0) > 0) { net.t0 = num(pr.t0); startCoop(); }
+  }
+  if (Array.isArray(pr.ev)) { let top = net.lastS; for (const e of pr.ev) { if (!e || num(e.s) <= net.lastS) continue; top = Math.max(top, num(e.s)); netApply(e); } net.lastS = top; }
+}
+function netApply(e) {
+  if (e.k === 'trig') { const b = B[num(e.id, -1)]; if (b && (b.kind === 'crumble' || b.kind === 'trap') && !b.trig) b.trig = Math.max(S.t - 2, Math.min(S.t, num(e.t, S.t))) || 1e-3; }
+  if (e.k === 'scatter' && net.role === 0) { const sh = shades[num(e.i, -1)]; if (sh) scatter(sh); }
+}
+function startCoop() {
+  net.started = true; S.cp = 0; S.time = 0; S.falls = 0; S.cleared = false; S.goalAt = null; S.t = Math.min(0, (Date.now() + net.off - net.t0) / 1000);
+  for (const b of B) if (b.trig) { b.trig = 0; b.active = true; }
+  respawn(); P.x += net.role ? .9 : -.9; paintCps(); showZone();
+  ['title', 'wait', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); playing = true; net.cd = 4;
+  $('restartBtn').textContent = '部屋を出る';
+}
+function finishCoop() {
+  net.done = true; playing = false; if (document.pointerLockElement) document.exitPointerLock();
+  const t = net.alone ? S.goalAt : Math.max(S.goalAt, MATE.goalAt || 0), best = store.get('bestDuo'); if (!best || t < best) store.set('bestDuo', t);
+  $('clearSub').textContent = net.alone ? '灯 台 に 至 っ た' : '二 人 で 灯 台 に 至 っ た';
+  $('rTime').textContent = fmt(t); $('rFalls').textContent = net.alone ? S.falls + ' 回' : `${S.falls} 回（相方 ${MATE.falls} 回）`; $('rBest').textContent = fmt(Math.min(best || 1e9, t));
+  $('againBtn').textContent = '標題へ'; $('clear').classList.remove('hide');
+}
+// 二人用の一コマ：時計は部屋を作った側に合わせ、中断中も世界は進む
+const still = { fwd: 0, strafe: 0, jump: false };
+function coopTick(dt) {
+  const T = (Date.now() + net.off - net.t0) / 1000, h = 1 / 120;
+  if (T < 0) { const n = Math.ceil(-T); if (n !== net.cd && n <= 3) { net.cd = n; say(String(n)); } }
+  else if (net.cd) { net.cd = 0; say(C.cps[0].name.replace('　', '「') + '」　始め'); }
+  if (T > S.t + 1) S.t = T - h;
+  let n = 0; while (S.t + h <= T && n++ < 240) { inp.jump = jumpQ; jumpQ = false; step(h, playing && T >= 0 ? inp : still); }
+  if (T >= 0 && !net.done) S.time = S.goalAt != null ? S.goalAt : T;
+  if (S.goalAt != null && !net.done && (MATE.goal || net.alone)) finishCoop();
+  $('time').textContent = fmt(Math.max(0, S.time)); $('falls').textContent = '落下 ' + S.falls;
+  sendNet();
+  const on = mateOn(), m = $('mate');
+  if (on) { m.textContent = ''; const i = document.createElement('i'); i.style.background = '#' + COL[1 - net.role].toString(16).padStart(6, '0'); m.append(i, `${NAME[1 - net.role]}　${C.cps[MATE.cp].name.split('　')[0]}・${MATE.goal ? '灯台' : Math.round(Math.hypot(MATE.x - P.x, MATE.y - P.y, MATE.z - P.z)) + 'm'}`); }
+  else m.textContent = net.alone ? '一人' : '相方を待つ';
+}
+function drawMate(dt, now) {
+  const on = mateOn(), a = mateAv; a.g.visible = on; a.light.intensity = 0; if (!on) return;
+  const k = Math.min(1, dt * 12); if (Math.hypot(MATE.x - a.x, MATE.y - a.y, MATE.z - a.z) > 5) { a.x = MATE.x; a.y = MATE.y; a.z = MATE.z; }
+  a.x += (MATE.x - a.x) * k; a.y += (MATE.y - a.y) * k; a.z += (MATE.z - a.z) * k; a.yaw += Math.atan2(Math.sin(MATE.yaw - a.yaw), Math.cos(MATE.yaw - a.yaw)) * k;
+  const bobM = MATE.mv ? Math.abs(Math.sin(now * .012)) * .06 : 0;
+  a.g.position.set(a.x, a.y + bobM, a.z); a.g.rotation.y = a.yaw;
+  const f = updateLantern(a.lan, now / 1000, 2.7, dt, MATE.mv ? { x: Math.sin(now * .012) * 6, z: 0 } : null);
+  a.lan.pivot.rotation.set(a.lan.swing.x * .8, 0, a.lan.swing.z * .8); a.light.intensity = 22 * f;
+}
+$('createBtn').onclick = () => joinRoom(newCode(), 0);
+$('joinBtn').onclick = () => { const c = $('codeIn').value.trim().toLowerCase(); if (!/^[a-z0-9]{4}$/.test(c)) { netErr('四文字のコードを入れる。'); return; } joinRoom(c, 1); setTimeout(() => { if (net && net.role === 1 && !net.matePeer && !net.started) { backToTitle(); netErr('その部屋が見つからない。コードを確かめる。'); } }, 6000); };
+$('codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('joinBtn').onclick(); e.stopPropagation(); });
+$('copyBtn').onclick = () => { const c = $('codeShow').textContent; (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(() => say('コードをコピーした'), () => say('コード「' + c + '」を相方に伝える')); };
+$('waitLeave').onclick = backToTitle;
 
 // ================= ループ =================
 respawn(); paintCps(); showZone();
@@ -775,21 +928,23 @@ let last = performance.now(), acc = 0, bob = 0, fogD = .05, saveT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000); last = now;
-  if (playing) {
+  if (playing || (net && net.started)) {
     inp.fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + (mL ? 1 : 0);
     inp.fwd = Math.max(-1, Math.min(1, inp.fwd));
     inp.strafe = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
-    if (!locked() && cur) { // 固定できないとき：カーソルを端へ寄せた分だけ向きを変える
+    if (playing && !locked() && cur) { // 固定できないとき：カーソルを端へ寄せた分だけ向きを変える
       const dz = v => Math.sign(v) * Math.max(0, Math.abs(v) - .18) / .82;
       P.yaw -= dz(cur.x) * Math.abs(dz(cur.x)) * dt * 3.2 + dz(cur.x) * dt * .6;
       P.pitch += (-cur.y * .9 - P.pitch) * Math.min(1, dt * 4);
     }
-    if (keys.ArrowLeft) P.yaw += dt * 2.4; if (keys.ArrowRight) P.yaw -= dt * 2.4;
+    if (playing) { if (keys.ArrowLeft) P.yaw += dt * 2.4; if (keys.ArrowRight) P.yaw -= dt * 2.4; }
+    if (net && net.started) coopTick(dt); else {
     acc += dt; const h = 1 / 120;
     while (acc >= h) { inp.jump = jumpQ; jumpQ = false; step(h, inp); acc -= h; if (!playing) break; }
     S.time += dt; saveT += dt; if (saveT > 5) { saveT = 0; store.set('save', { cp: S.cp, time: S.time, falls: S.falls }); }
-    $('time').textContent = fmt(S.time); $('falls').textContent = '落下 ' + S.falls;
-  } else updateDyn(S.t += 0);
+    $('time').textContent = fmt(S.time); $('falls').textContent = '落下 ' + S.falls; }
+  } else { updateDyn(S.t += 0); if (net) sendNet(); }
+  drawMate(dt, now);
   const sp = Math.hypot(P.vx, P.vz); if (P.ground && sp > 1) bob += dt * sp * 1.6;
   camera.position.set(P.x, P.y + EYE + Math.sin(bob * 2) * .035, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
@@ -832,7 +987,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // 自動テスト用
-window.__g = { C, P, S, B, step, mvPos, blinkOn, windOn, spikeState, shades, respawn, near, consts: { R, H, STEP, RUN, JUMP, G, PADV }, begin, setPlaying: v => playing = v };
+window.__g = { C, P, S, B, step, mvPos, blinkOn, windOn, spikeState, shades, respawn, near, consts: { R, H, STEP, RUN, JUMP, G, PADV }, begin, setPlaying: v => playing = v, MATE, getNet: () => net, joinRoom };
 </script>
 </body>
 </html>
