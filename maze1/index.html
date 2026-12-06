@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>maze.1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@600;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<style>
+/* 文体: 張り詰めた単独行。短く言い切る。 */
+:root{color-scheme:dark;--bg:#0a0c0b;--panel:#121514;--ink:#b9b3a6;--mute:#6f6b62;--line:#262a27;--gold:#94742c;--gold2:#c29a48;--red:#a8432f}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:'Noto Sans JP',sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+#zone{position:absolute;left:18px;top:14px;font-family:'Shippori Mincho B1',serif;font-weight:800;font-size:17px;letter-spacing:.12em;color:var(--ink);text-shadow:0 1px 3px #000}
+#zone small{display:block;font-family:'Noto Sans JP';font-weight:500;font-size:11px;letter-spacing:.08em;color:var(--mute);margin-top:3px}
+#stat{position:absolute;right:18px;top:14px;text-align:right;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
+#stat b{display:block;font-size:22px;font-weight:700;letter-spacing:.04em}
+#stat span{font-size:11px;color:var(--mute);letter-spacing:.08em}
+#cross{position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#b9b3a6aa}
+#msg{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);font-family:'Shippori Mincho B1',serif;font-weight:600;font-size:18px;letter-spacing:.14em;color:var(--ink);text-shadow:0 1px 4px #000;opacity:0;transition:opacity .5s;white-space:nowrap}
+#msg.on{opacity:1}
+.ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#0d100fcc,#050606f2);z-index:5}
+.ov.hide{display:none}
+.card{width:min(560px,92vw);padding:34px 34px 28px;border:1px solid var(--line);background:#0e1110ee}
+.card h1{font-family:'Shippori Mincho B1',serif;font-weight:800;font-size:46px;letter-spacing:.1em;color:#cfc7b6}
+.card h2{font-family:'Shippori Mincho B1',serif;font-weight:600;font-size:15px;letter-spacing:.3em;color:var(--gold2);margin:6px 0 18px}
+.card p{font-size:13px;line-height:1.9;color:var(--ink)}
+.card .keys{margin:16px 0 20px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:12px;color:var(--mute)}
+.card .keys kbd{font-family:inherit;font-size:11px;padding:1px 6px;border:1px solid var(--line);color:var(--ink);background:#151917}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+button{font-family:'Shippori Mincho B1',serif;font-weight:600;font-size:15px;letter-spacing:.2em;padding:11px 22px;border:1px solid #3a3f3b;background:#151917;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--gold);color:#e0d6c2}
+button.main{border-color:var(--gold);color:#e3d3ac}
+.res{margin:6px 0 20px;display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:14px}
+.res span{color:var(--mute)}
+#touch{position:fixed;inset:0;display:none;z-index:2}
+body.touch #touch{display:block}
+body.touch #cross{display:none}
+#stick{position:absolute;left:0;top:0;width:50%;height:100%}
+#look{position:absolute;right:0;top:0;width:50%;height:100%}
+#knob{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border:1px solid #ffffff22;border-radius:50%;display:none;pointer-events:none}
+#knob i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#ffffff1c}
+.tb{position:absolute;width:76px;height:76px;border-radius:50%;border:1px solid #ffffff2a;background:#0008;color:var(--ink);font-family:'Shippori Mincho B1',serif;font-size:20px;display:flex;align-items:center;justify-content:center;letter-spacing:0}
+#tJump{right:26px;bottom:34px}
+#tBack{right:118px;bottom:24px;width:52px;height:52px;font-size:14px}
+#tPause{right:18px;top:64px;width:44px;height:44px;font-size:13px}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="zone">—<small></small></div>
+  <div id="stat"><b id="time">0:00.0</b><span id="falls">落下 0</span></div>
+  <div id="cross"></div>
+  <div id="msg"></div>
+</div>
+<div id="touch"><div id="stick"></div><div id="look"></div><div id="knob"><i></i></div>
+  <div class="tb" id="tJump">跳</div><div class="tb" id="tBack">戻</div><div class="tb" id="tPause">止</div></div>
+
+<div class="ov" id="title"><div class="card">
+  <h1>maze.1</h1>
+  <h2>奈 落 の 大 迷 宮</h2>
+  <p>霧の迷宮を抜け、奈落の飛び石を渡り、崩れる橋と大塔を越えて、天空回廊の果ての灯台へ至れ。<br>道は一つではない。灯りが出口とは限らない。落ちれば最後に触れた標へ戻る。</p>
+  <div class="keys">
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>移動（画面をクリックでマウス視点）</span>
+    <span><kbd>Space</kbd></span><span>跳ぶ</span>
+    <span><kbd>R</kbd></span><span>最後の標へ戻る</span>
+    <span><kbd>Esc</kbd></span><span>中断</span>
+  </div>
+  <div class="btns"><button class="main" id="startBtn">始める</button><button id="contBtn" style="display:none">続きから</button></div>
+</div></div>
+<div class="ov hide" id="pause"><div class="card">
+  <h1 style="font-size:30px">中断</h1><h2 id="pzone"></h2>
+  <div class="btns"><button class="main" id="resumeBtn">再開</button><button id="backBtn">標へ戻る</button><button id="restartBtn">最初から</button></div>
+</div></div>
+<div class="ov hide" id="clear"><div class="card">
+  <h1 style="font-size:36px">踏破</h1><h2>灯 台 に 至 っ た</h2>
+  <div class="res"><span>記録</span><b id="rTime"></b><span>落下</span><b id="rFalls"></b><span>自己最高</span><b id="rBest"></b></div>
+  <div class="btns"><button class="main" id="againBtn">もう一度</button></div>
+</div></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// ================= コース生成（描画と無関係。自動テストからも使う） =================
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const ZONES = [
+  { name: '第一区　霧の迷宮', sub: '袋小路が多い。灯りに惑わされるな', fog: .062 },
+  { name: '第二区　奈落の飛び石', sub: '脇道は行き止まり。本道を見極めよ', fog: .03 },
+  { name: '第三区　崩落橋', sub: '細い梁・崩れる床・可動床・昇降台', fog: .028 },
+  { name: '第四区　大塔', sub: '外壁の足場を螺旋に登る', fog: .02 },
+  { name: '第五区　天空回廊', sub: '灯台は見えている。道は見えない', fog: .05 },
+];
+function easeIO(x) { return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
+function mvPos(b, t) {
+  const m = b.mv; const u = ((t / m.per + m.ph) % 1 + 1) % 1;
+  const k = u < .2 ? 0 : u < .5 ? easeIO((u - .2) / .3) : u < .7 ? 1 : 1 - easeIO((u - .7) / .3);
+  return [m.a[0] + (m.b[0] - m.a[0]) * k, m.a[1] + (m.b[1] - m.a[1]) * k, m.a[2] + (m.b[2] - m.a[2]) * k];
+}
+function buildCourse() {
+  const rng = mulberry32(20261206);
+  const boxes = [], cps = [], route = [], lamps = [];
+  const upd = b => { b.min = [b.c[0] - b.h[0], b.c[1] - b.h[1], b.c[2] - b.h[2]]; b.max = [b.c[0] + b.h[0], b.c[1] + b.h[1], b.c[2] + b.h[2]]; };
+  const add = (cx, top, cz, sx, sz, kind = 'stone', thick = 1, extra = {}) => {
+    const b = Object.assign({ c: [cx, top - thick / 2, cz], h: [sx / 2, thick / 2, sz / 2], kind, active: true, trig: 0, id: boxes.length }, extra);
+    if (b.mv) { b.c = [b.mv.a[0], b.mv.a[1] - thick / 2, b.mv.a[2]]; b.off = thick / 2; }
+    upd(b); boxes.push(b); return b;
+  };
+  const wp = (x, y, z, zone) => route.push({ x, y, z, zone });
+  const cp = (x, y, z, zone, name) => cps.push({ x, y, z, zone, name: name || ZONES[zone].name });
+  const hitsAny = (cx, cz, hx, hz, top, m) => boxes.some(b => cx + hx + m > b.min[0] && cx - hx - m < b.max[0] && cz + hz + m > b.min[2] && cz - hz - m < b.max[2] && top + 3 > b.min[1] && top - 3 < b.max[1]);
+
+  // ---- 第一区：霧の迷宮 ----
+  const N = 15, S = 6, E = [], So = [], vis = [];
+  for (let j = 0; j < N; j++) { E.push(Array(N).fill(true)); So.push(Array(N).fill(true)); vis.push(Array(N).fill(false)); }
+  const st = [[0, 0]]; vis[0][0] = true;
+  while (st.length) {
+    const [i, j] = st[st.length - 1];
+    const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [i + dx, j + dy, dx, dy]).filter(([a, b]) => a >= 0 && b >= 0 && a < N && b < N && !vis[b][a]);
+    if (!nb.length) { st.pop(); continue; }
+    const [a, b, dx, dy] = nb[Math.floor(rng() * nb.length)];
+    if (dx === 1) E[j][i] = false; if (dx === -1) E[j][a] = false; if (dy === 1) So[j][i] = false; if (dy === -1) So[b][i] = false;
+    vis[b][a] = true; st.push([a, b]);
+  }
+  for (let k = 0; k < 24; k++) { const i = Math.floor(rng() * (N - 1)), j = Math.floor(rng() * (N - 1)); if (rng() < .5) E[j][i] = false; else So[j][i] = false; }
+  E[N - 1][N - 1] = false; // 出口（東）
+  const W = N * S;
+  add(W / 2, 0, W / 2, W, W, 'floor', 1);
+  add(0, 5, W / 2, .6, W + .6, 'wall', 5); add(W / 2, 5, 0, W + .6, .6, 'wall', 5);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (E[j][i]) add((i + 1) * S, 5, j * S + S / 2, .6, S + .6, 'wall', 5);
+    if (So[j][i]) add(i * S + S / 2, 5, (j + 1) * S, S + .6, .6, 'wall', 5);
+  }
+  const open = (i, j, dx, dy) => dx === 1 ? !E[j][i] : dx === -1 ? (i > 0 && !E[j][i - 1]) : dy === 1 ? !So[j][i] : (j > 0 && !So[j - 1][i]);
+  { // 迷路の最短路（自動テスト用）と袋小路の偽の灯り
+    const prev = {}, q = [[0, 0]]; prev['0,0'] = null;
+    while (q.length) { const [i, j] = q.shift(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + dx, b = j + dy; if (a < 0 || b < 0 || a >= N || b >= N || !open(i, j, dx, dy) || (a + ',' + b) in prev) continue; prev[a + ',' + b] = [i, j]; q.push([a, b]); } }
+    const path = []; for (let c = [N - 1, N - 1]; c; c = prev[c[0] + ',' + c[1]]) path.unshift(c);
+    path.forEach(([i, j]) => wp(i * S + S / 2, 0, j * S + S / 2, 0));
+    const dead = [];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if ((i | j) === 0 || (i === N - 1 && j === N - 1)) continue; const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => open(i, j, dx, dy)).length; if (n === 1) dead.push([i, j]); }
+    dead.sort(() => rng() - .5).slice(0, 12).forEach(([i, j]) => lamps.push({ x: i * S + S / 2, y: 2.2, z: j * S + S / 2, fake: true }));
+  }
+  cp(3, 0, 3, 0);
+  add(W + 4, 0, W - 3, 8, 6, 'floor', 1);
+  add(W + 4, 5, W - 6, 8, .6, 'wall', 5); add(W + 4, 5, W, 8, .6, 'wall', 5);
+  wp(W + 3, 0, W - 3, 0);
+  lamps.push({ x: W + 7.4, y: 2.4, z: W - 3, fake: false });
+
+  // ---- 第二区：奈落の飛び石 ----
+  cp(W + 6, 0, W - 3, 1);
+  let prev = { x: W + 4, z: W - 3, top: 0, hx: 4, hz: 3 }, head = 0;
+  const exitD = (p, c, s) => Math.min(Math.abs(c) > 1e-6 ? p.hx / Math.abs(c) : 1e9, Math.abs(s) > 1e-6 ? p.hz / Math.abs(s) : 1e9);
+  const stoneStep = (p, h, size, g, rise, kind = 'stone') => {
+    const c = Math.cos(h), s = Math.sin(h), hs = size / 2;
+    const D = exitD(p, c, s) + g + hs / Math.max(Math.abs(c), Math.abs(s));
+    return { x: p.x + c * D, z: p.z + s * D, top: p.top + rise, hx: hs, hz: hs, kind };
+  };
+  const decoy = (from, h) => {
+    let p = from;
+    for (let k = 0; k < 5; k++) {
+      const n = stoneStep(p, h + (rng() - .5) * .5, 1.6 + rng() * .8, 1.5 + rng() * 1, -.3 + rng() * .8);
+      if (hitsAny(n.x, n.z, n.hx, n.hz, n.top, .8)) break;
+      add(n.x, n.top, n.z, n.hx * 2, n.hz * 2, 'stone', 1.2); p = n;
+    }
+    if (p !== from) lamps.push({ x: p.x, y: p.top + 1.6, z: p.z, fake: true });
+  };
+  for (let k = 0; k < 38; k++) {
+    if (k % 9 === 5) { // 細い梁
+      const L = 6 + rng() * 4;
+      add(prev.x + prev.hx + L / 2, prev.top, prev.z, L, .45, 'beam', .35);
+      wp(prev.x + prev.hx + .3, prev.top, prev.z, 1); wp(prev.x + prev.hx + L - .3, prev.top, prev.z, 1);
+      prev = { x: prev.x + prev.hx + L / 2, z: prev.z, top: prev.top, hx: L / 2, hz: .225 }; head = 0; continue;
+    }
+    const rise = Math.min(.9, -.5 + rng() * 1.4), g = rise > .45 ? 1.2 + rng() * .7 : 1.4 + rng() * 1.3;
+    head = Math.max(-.85, Math.min(.85, head + (rng() - .5) * 1.1));
+    if (prev.hz < .5) head = 0;
+    const n = stoneStep(prev, head, 1.7 + rng() * 1.0, g, rise);
+    add(n.x, n.top, n.z, n.hx * 2, n.hz * 2, 'stone', 1.2); wp(n.x, n.top, n.z, 1);
+    if (k === 3 || k === 11 || k === 19 || k === 27 || k === 34) decoy(n, head + (rng() < .5 ? 1.35 : -1.35));
+    prev = n;
+  }
+  { const n = { x: prev.x + prev.hx + 2 + 4, z: prev.z, top: prev.top + .4, hx: 4, hz: 4 }; add(n.x, n.top, n.z, 8, 8, 'stone', 2); wp(n.x, n.top, n.z, 1); prev = n; }
+
+  // ---- 第三区：崩落橋 ----
+  cp(prev.x, prev.top, prev.z, 2);
+  let Y = prev.top, Z = prev.z, x = prev.x + 4;
+  add(x + 7, Y, Z, 14, .5, 'beam', .35); wp(x + .4, Y, Z, 2); wp(x + 13.6, Y, Z, 2); x += 14;
+  add(x + 2, Y, Z, 4, 4); wp(x + 2, Y, Z, 2); x += 4;
+  for (let i = 0; i < 7; i++) { const cx = x + .6 + 1.1 + i * 2.8; add(cx, Y, Z, 2.2, 2.2, 'crumble', .6); wp(cx, Y, Z, 2); }
+  x += .6 + 7 * 2.8 - .6 + .6;
+  add(x + 2, Y, Z, 4, 4); wp(x + 2, Y, Z, 2); x += 4;
+  { const m = add(0, 0, 0, 3, 3, 'move', .5, { mv: { a: [x + 1.7, Y, Z], b: [x + 14 - 1.7, Y, Z], per: 8, ph: 0 } }); route.push({ ride: m.id, zone: 2 }); x += 14; }
+  add(x + 2.5, Y, Z, 5, 5); wp(x + 2.5, Y, Z, 2); x += 5;
+  { const m = add(0, 0, 0, 3, 3, 'move', .5, { mv: { a: [x + 1.7, Y, Z], b: [x + 1.7, Y + 12, Z], per: 10, ph: .3 } }); route.push({ ride: m.id, zone: 2 }); x += 3.4; }
+  Y += 12; add(x + 2.5, Y, Z, 5, 5); wp(x + 2.5, Y, Z, 2); x += 5;
+  add(x + 1.5 + 2, Y, Z, 4, 4); add(x + 3.5, Y + .15, Z, 1.8, 1.8, 'pad', .3); route.push({ x: x + 3.5, y: Y + .15, z: Z, zone: 2, pad: true }); x += 7.5;
+  Y += 3.6; add(x + 2.5, Y, Z, 5, 5); wp(x + 2.5, Y, Z, 2); x += 5;
+  { const m1 = add(0, 0, 0, 2.8, 2.8, 'move', .5, { mv: { a: [x + 1.8, Y, Z], b: [x + 1.8, Y, Z + 8], per: 8, ph: 0 } });
+    const m2 = add(0, 0, 0, 2.8, 2.8, 'move', .5, { mv: { a: [x + 1.8 + 3.8, Y, Z], b: [x + 1.8 + 3.8, Y, Z - 8], per: 8, ph: -.05 } });
+    route.push({ hop: [m1.id, m2.id], zone: 2 }); wp(x + 1.8, Y, Z, 2); wp(x + 5.6, Y, Z, 2); x += 1.8 + 3.8 + 1.4 + 1.6; }
+  add(x + 4, Y, Z, 8, 8, 'stone', 2); wp(x + 4, Y, Z, 2); x += 8;
+
+  // ---- 第四区：大塔 ----
+  cp(x - 4, Y, Z, 3);
+  const O = 7.1, TX = x + 2 + 1.1 + O, TZ = Z, per = 8 * O, NL = 62, PITCH = 3.55, RISE = .78;
+  const perim = p => { p = ((p % per) + per) % per; // 西の中央から北へ回る
+    if (p < O) return [TX - O, TZ - p]; p -= O;
+    if (p < 2 * O) return [TX - O + p, TZ - O]; p -= 2 * O;
+    if (p < 2 * O) return [TX + O, TZ - O + p]; p -= 2 * O;
+    if (p < 2 * O) return [TX + O - p, TZ + O]; p -= 2 * O;
+    return [TX - O, TZ + O - p]; };
+  let lastTop = Y;
+  for (let i = 0; i < NL; i++) {
+    const [lx, lz] = perim(i * PITCH), top = Y + i * RISE;
+    let kind = 'stone', sz = 2.2;
+    if (i % 9 === 5) kind = 'crumble';
+    if (i % 13 === 8) sz = 1.2;
+    if (i === 24 || i === 44) sz = 3.6;
+    add(lx, top, lz, sz, sz, kind, kind === 'crumble' ? .6 : 1.4); wp(lx, top, lz, 3);
+    if (i === 24) cp(lx, top, lz, 3, '第四区　大塔・中層');
+    if (i === 44) cp(lx, top, lz, 3, '第四区　大塔・上層');
+    lastTop = top;
+  }
+  const roof = lastTop + .7;
+  add(TX, roof, TZ, 12, 12, 'tower', roof + 90); wp(TX - 3, roof, TZ - 3, 3); wp(TX + 3, roof, TZ, 3);
+
+  // ---- 第五区：天空回廊 ----
+  cp(TX + 2, roof, TZ, 4);
+  const G = 8, SP = 10, ox = TX + 6 + 8.5, oz = TZ - 3 * SP;
+  const ENT = 3; const nh = []; for (let j = 0; j < G; j++) { nh.push([]); for (let i = 0; i < G; i++) nh[j].push(roof + .4 + rng() * 2.2); }
+  const node = (i, j) => ({ x: ox + i * SP, z: oz + j * SP, top: nh[j][i], h: 1.5 });
+  for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const n = node(i, j); add(n.x, n.top, n.z, 3, 3, 'node', 30); }
+  const link = new Set(), lk = (a, b) => a < b ? a + '-' + b : b + '-' + a;
+  { const v = new Set([ENT * G]), stk = [[0, ENT]];
+    while (stk.length) { const [i, j] = stk[stk.length - 1];
+      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [i + dx, j + dy]).filter(([a, b]) => a >= 0 && b >= 0 && a < G && b < G && !v.has(b * G + a));
+      if (!nb.length) { stk.pop(); continue; }
+      const [a, b] = nb[Math.floor(rng() * nb.length)]; link.add(lk(j * G + i, b * G + a)); v.add(b * G + a); stk.push([a, b]); }
+    for (let k = 0; k < 10; k++) { const i = Math.floor(rng() * (G - 1)), j = Math.floor(rng() * (G - 1)); if (rng() < .5) link.add(lk(j * G + i, j * G + i + 1)); else link.add(lk(j * G + i, (j + 1) * G + i)); } }
+  const edgeWps = {};
+  const buildEdge = (A, B, key) => {
+    const ax = Math.abs(B.x - A.x) > Math.abs(B.z - A.z), dir = ax ? Math.sign(B.x - A.x) : Math.sign(B.z - A.z);
+    const L = (ax ? Math.abs(B.x - A.x) : Math.abs(B.z - A.z)) - A.h - B.h, dh = B.top - A.top;
+    const at = (f, top) => ax ? [A.x + dir * (A.h + L * f), top, A.z] : [A.x, top, A.z + dir * (A.h + L * f)];
+    const r = rng(), pts = [];
+    if (Math.abs(dh) < .3 && r < .3) { const top = Math.min(A.top, B.top), [cx, , cz] = at(.5, top);
+      add(cx, top, cz, ax ? L : .5, ax ? .5 : L, 'beam', .35); pts.push(at(.04, top), at(.96, top));
+    } else if (Math.abs(dh) < 1.4 && r < .55) { const top = A.top + dh / 2, [cx, , cz] = at(.5, top); add(cx, top, cz, 1.8, 1.8, 'stone', 1); pts.push([cx, top, cz]);
+    } else { const k = 2, kind = r > .85 ? 'crumble' : 'stone';
+      for (let s = 1; s <= k; s++) { const top = A.top + dh * s / (k + 1), [cx, , cz] = at(s / (k + 1), top), z = 1.1 + rng() * .4; add(cx, top, cz, z, z, kind, kind === 'crumble' ? .5 : 1); pts.push([cx, top, cz]); } }
+    edgeWps[key] = pts;
+  };
+  for (const key of link) { const [a, b] = key.split('-').map(Number); buildEdge(node(a % G, (a / G) | 0), node(b % G, (b / G) | 0), key); }
+  { const entry = node(0, ENT), R = { x: TX, z: TZ, top: roof, h: 6 }, pts = [];
+    const L = entry.x - entry.h - (R.x + R.h), dh = entry.top - roof;
+    for (let s = 1; s <= 2; s++) { const top = roof + dh * s / 3, cx = R.x + R.h + L * s / 3; add(cx, top, TZ, 1.5, 1.5, 'stone', 1); pts.push([cx, top, TZ]); }
+    pts.forEach(p => wp(p[0], p[1], p[2], 4)); wp(entry.x, entry.top, entry.z, 4); }
+  // 入口から最も遠い所に灯台
+  const prevN = { [ENT * G]: -1 }, q = [ENT * G]; let far = ENT * G;
+  while (q.length) { const a = q.shift(); far = a; const i = a % G, j = (a / G) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + dx, jj = j + dy; if (ii < 0 || jj < 0 || ii >= G || jj >= G) continue; const b = jj * G + ii; if (b in prevN || !link.has(lk(a, b))) continue; prevN[b] = a; q.push(b); } }
+  const chain = []; for (let a = far; a !== -1; a = prevN[a]) chain.unshift(a);
+  for (let k = 1; k < chain.length; k++) { const a = chain[k - 1], b = chain[k], key = lk(a, b); let pts = edgeWps[key]; if (a > b) pts = pts.slice().reverse(); pts.forEach(p => wp(p[0], p[1], p[2], 4)); const n = node(b % G, (b / G) | 0); wp(n.x, n.top, n.z, 4); }
+  const gn = node(far % G, (far / G) | 0);
+  const goal = { x: gn.x, y: gn.top, z: gn.z };
+  return { boxes, cps, route, lamps, goal, maze: { N, S }, tower: { TX, TZ, roof }, sky: { ox, oz, G, SP } };
+}
+
+// ================= 物理 =================
+const C = buildCourse();
+const B = C.boxes;
+const R = .3, H = 1.7, EYE = 1.6, STEP = .4, G = 22, JUMP = 8.2, RUN = 6.5, PADV = 14;
+const dyn = B.filter(b => b.mv || b.kind === 'crumble');
+const GRID = 8, grid = new Map();
+for (const b of B) { if (b.mv) continue;
+  for (let gx = Math.floor(b.min[0] / GRID); gx <= Math.floor(b.max[0] / GRID); gx++) for (let gz = Math.floor(b.min[2] / GRID); gz <= Math.floor(b.max[2] / GRID); gz++) {
+    const k = gx * 10007 + gz; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(b); } }
+const movers = B.filter(b => b.mv);
+function near(x, z) {
+  const out = new Set(movers);
+  for (let gx = Math.floor((x - 1) / GRID); gx <= Math.floor((x + 1) / GRID); gx++) for (let gz = Math.floor((z - 1) / GRID); gz <= Math.floor((z + 1) / GRID); gz++) { const l = grid.get(gx * 10007 + gz); if (l) for (const b of l) out.add(b); }
+  return out;
+}
+const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, ground: null, coyote: 0, buf: 0 };
+const S = { t: 0, cp: 0, falls: 0, time: 0, cleared: false, kick: 0 };
+const hitB = (b, x, y, z) => b.active && x + R > b.min[0] && x - R < b.max[0] && z + R > b.min[2] && z - R < b.max[2] && y + H > b.min[1] && y < b.max[1];
+function anyHit(x, y, z, set) { for (const b of set) if (hitB(b, x, y, z)) return true; return false; }
+function updateDyn(t) {
+  for (const b of dyn) {
+    if (b.mv) { const p = mvPos(b, t); b.d = [p[0] - b.c[0], p[1] - b.off - b.c[1], p[2] - b.c[2]]; b.c = [p[0], p[1] - b.off, p[2]]; b.min = [b.c[0] - b.h[0], b.c[1] - b.h[1], b.c[2] - b.h[2]]; b.max = [b.c[0] + b.h[0], b.c[1] + b.h[1], b.c[2] + b.h[2]]; }
+    if (b.kind === 'crumble' && b.trig) { const el = t - b.trig; b.active = el < .6; if (el > 4.6) { b.trig = 0; b.active = true; } }
+  }
+}
+function moveH(ax, d, set) {
+  if (!d) return;
+  P[ax] += d;
+  for (const b of set) {
+    if (!hitB(b, P.x, P.y, P.z)) continue;
+    const rise = b.max[1] - P.y;
+    if (rise > 0 && rise <= STEP && (P.ground || P.coyote > 0) && !anyHit(P.x, b.max[1] + .001, P.z, set)) { P.y = b.max[1] + .0005; continue; }
+    const i = ax === 'x' ? 0 : 2;
+    P[ax] = d > 0 ? b.min[i] - R - 1e-4 : b.max[i] + R + 1e-4;
+  }
+}
+function step(dt, inp) {
+  S.t += dt; updateDyn(S.t);
+  const set = near(P.x, P.z);
+  if (P.ground && P.ground.mv && P.ground.active) { const d = P.ground.d; moveH('x', d[0], set); moveH('z', d[2], set); P.y += d[1]; }
+  const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), rx = Math.cos(P.yaw), rz = -Math.sin(P.yaw);
+  let mx = fx * inp.fwd + rx * inp.strafe, mz = fz * inp.fwd + rz * inp.strafe; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
+  const k = Math.min(1, dt * (P.ground ? 18 : 6));
+  P.vx += (mx * RUN - P.vx) * k; P.vz += (mz * RUN - P.vz) * k;
+  P.buf = inp.jump ? .13 : Math.max(0, P.buf - dt);
+  P.coyote = P.ground ? .1 : Math.max(0, P.coyote - dt);
+  if (P.buf > 0 && P.coyote > 0) { P.vy = JUMP; P.buf = 0; P.coyote = 0; P.ground = null; }
+  P.vy = Math.max(-40, P.vy - G * dt);
+  moveH('x', P.vx * dt, set); moveH('z', P.vz * dt, set);
+  P.y += P.vy * dt; const was = P.ground; P.ground = null;
+  for (const b of set) {
+    if (!hitB(b, P.x, P.y, P.z)) continue;
+    if (P.vy <= 0) { P.y = b.max[1]; P.vy = 0; P.ground = b; } else { P.y = b.min[1] - H - 1e-4; P.vy = 0; }
+  }
+  if (!P.ground && P.vy <= 0 && was) { // 下りの段差・動く床に吸着
+    for (const b of set) if (b.active && P.x + R > b.min[0] && P.x - R < b.max[0] && P.z + R > b.min[2] && P.z - R < b.max[2] && b.max[1] <= P.y + .001 && b.max[1] > P.y - .12) { P.y = b.max[1]; P.vy = 0; P.ground = b; }
+  }
+  const g = P.ground;
+  if (g) {
+    if (g.kind === 'crumble' && !g.trig) g.trig = S.t;
+    if (g.kind === 'pad') { P.vy = PADV; P.ground = null; S.kick = 1; }
+  }
+  // 標・落下・灯台
+  const c = C.cps;
+  for (let i = S.cp + 1; i < c.length; i++) if (Math.hypot(P.x - c[i].x, P.z - c[i].z) < 2.4 && Math.abs(P.y - c[i].y) < 2.5) { S.cp = i; onCp(i); }
+  if (P.y < c[S.cp].y - 32) { S.falls++; respawn(); onFall(); }
+  if (!S.cleared && Math.hypot(P.x - C.goal.x, P.z - C.goal.z) < 1.8 && Math.abs(P.y - C.goal.y) < 1.5) { S.cleared = true; onClear(); }
+}
+function respawn() { const c = C.cps[S.cp]; P.x = c.x; P.y = c.y + .01; P.z = c.z; P.vx = P.vy = P.vz = 0; P.ground = null; const nx = C.route.find(r => r.x !== undefined && r.zone >= c.zone && Math.hypot(r.x - c.x, r.z - c.z) > 3); if (nx) P.yaw = Math.atan2(-(nx.x - c.x), -(nx.z - c.z)); if (typeof showZone === 'function' && window.__g) showZone(); }
+
+// ================= 描画 =================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); const SKY = new THREE.Color(0x07090b); scene.background = SKY;
+scene.fog = new THREE.FogExp2(0x07090b, .05);
+const camera = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, .05, 900);
+scene.add(new THREE.HemisphereLight(0x5a6a7a, 0x14120f, .95));
+const moon = new THREE.DirectionalLight(0x9fb2c8, .85); moon.position.set(-60, 120, -40); scene.add(moon);
+const lantern = new THREE.PointLight(0xffb469, 9, 24, 1.25); scene.add(lantern);
+
+function tex(kind, base) {
+  const r = mulberry32(kind.length * 977 + 13), c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 5000; i++) { const v = r(); g.fillStyle = v < .5 ? `rgba(0,0,0,${r() * .18})` : `rgba(255,240,220,${r() * .06})`; const s = 1 + r() * 3; g.fillRect(r() * 256, r() * 256, s, s); }
+  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 3;
+  if (kind === 'brick' || kind === 'block') { const rh = kind === 'brick' ? 32 : 64, rw = kind === 'brick' ? 64 : 128;
+    for (let y = 0; y < 256; y += rh) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); const o = (y / rh) % 2 ? rw / 2 : 0; for (let x = o; x < 256 + rw; x += rw) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + rh); g.stroke(); } } }
+  if (kind === 'flag') { for (let y = 0; y < 256; y += 128) for (let x = 0; x < 256; x += 128) g.strokeRect(x + (r() * 6), y + (r() * 6), 128, 128); }
+  if (kind === 'wood') { g.lineWidth = 1; for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(0,0,0,${.1 + r() * .25})`; const y = r() * 256; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(80, y + r() * 8 - 4, 170, y + r() * 8 - 4, 256, y); g.stroke(); } }
+  if (kind === 'crack') { g.lineWidth = 2; for (let i = 0; i < 9; i++) { g.strokeStyle = 'rgba(0,0,0,.7)'; let x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 6; k++) { x += r() * 50 - 25; y += r() * 50 - 25; g.lineTo(x, y); } g.stroke(); } }
+  if (kind === 'metal') { g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,.5)'; g.strokeRect(6, 6, 244, 244); for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) { g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(20 + i * 72, 20 + k * 72, 4, 0, 7); g.fill(); } }
+  if (kind === 'rock') { for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(0,0,0,${.2 + r() * .3})`; g.lineWidth = 1 + r() * 2; let x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); g.lineTo(x + r() * 60 - 30, y + r() * 60 - 30); g.stroke(); } }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const MAT = {
+  floor: new THREE.MeshStandardMaterial({ map: tex('flag', '#3b3934'), roughness: .95 }),
+  wall: new THREE.MeshStandardMaterial({ map: tex('brick', '#4a4239'), roughness: .95 }),
+  stone: new THREE.MeshStandardMaterial({ map: tex('rock', '#4c4a45'), roughness: .95 }),
+  beam: new THREE.MeshStandardMaterial({ map: tex('wood', '#5a4330'), roughness: .9 }),
+  crumble: new THREE.MeshStandardMaterial({ map: tex('crack', '#5c4236'), roughness: .95 }),
+  pad: new THREE.MeshStandardMaterial({ map: tex('metal', '#3a3936'), roughness: .5, metalness: .6, emissive: 0x6a2c10, emissiveIntensity: .7 }),
+  move: new THREE.MeshStandardMaterial({ map: tex('metal', '#45494b'), roughness: .55, metalness: .5 }),
+  tower: new THREE.MeshStandardMaterial({ map: tex('block', '#3e3c38'), roughness: .95 }),
+  node: new THREE.MeshStandardMaterial({ map: tex('block', '#5a574f'), roughness: .9 }),
+};
+const TS = { floor: 4, wall: 3, stone: 2.5, beam: 2, crumble: 2.2, pad: 1.8, move: 3, tower: 6, node: 3 };
+function boxGeo(b) {
+  const sx = b.h[0] * 2, sy = b.h[1] * 2, sz = b.h[2] * 2, g = new THREE.BoxGeometry(sx, sy, sz), uv = g.attributes.uv, s = TS[b.kind] || 2;
+  const dims = [[sz, sy], [sz, sy], [sx, sz], [sx, sz], [sx, sy], [sx, sy]];
+  for (let f = 0; f < 6; f++) for (let v = 0; v < 4; v++) { const i = f * 4 + v; uv.setXY(i, uv.getX(i) * dims[f][0] / s, uv.getY(i) * dims[f][1] / s); }
+  return g;
+}
+const edgePos = [];
+const topEdges = (b, arr, ox = 0, oy = 0, oz = 0) => { const y = b.max[1] + .01 - oy, a = b.min[0] - ox, c = b.max[0] - ox, d = b.min[2] - oz, e = b.max[2] - oz; arr.push(a, y, d, c, y, d, c, y, d, c, y, e, c, y, e, a, y, e, a, y, e, a, y, d); };
+const EDGE = new THREE.LineBasicMaterial({ color: 0x9a8458, transparent: true, opacity: .7 });
+{
+  const per = {};
+  for (const b of B) {
+    if (dyn.includes(b)) continue;
+    const g = boxGeo(b); g.translate(b.c[0], b.c[1], b.c[2]); (per[b.kind] = per[b.kind] || []).push(g);
+    if (b.kind !== 'floor' && b.kind !== 'wall') topEdges(b, edgePos);
+  }
+  for (const k in per) scene.add(new THREE.Mesh(mergeGeometries(per[k]), MAT[k]));
+  const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3)); scene.add(new THREE.LineSegments(eg, EDGE));
+}
+const dynMesh = dyn.map(b => { const m = new THREE.Mesh(boxGeo(b), MAT[b.kind]); const ep = []; topEdges(b, ep, b.c[0], b.c[1], b.c[2]); const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); m.add(new THREE.LineSegments(eg, EDGE)); scene.add(m); return { b, m, base: b.c.slice() }; });
+// 跳躍台の輪
+const padRings = B.filter(b => b.kind === 'pad').map(b => { const m = new THREE.Mesh(new THREE.TorusGeometry(.62, .06, 8, 32), new THREE.MeshBasicMaterial({ color: 0xff7a32 })); m.rotation.x = Math.PI / 2; m.position.set(b.c[0], b.max[1] + .05, b.c[2]); scene.add(m); return m; });
+// 灯り（偽の灯りは暖色、本物の出口は青白い）
+const halo = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+const lampObjs = C.lamps.map(l => { const col = l.fake ? 0xffa64a : 0xbfd4ff;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); s.scale.set(3.2, 3.2, 1); s.position.set(l.x, l.y, l.z); scene.add(s);
+  const core = new THREE.Mesh(new THREE.SphereGeometry(.12, 10, 8), new THREE.MeshBasicMaterial({ color: col })); core.position.copy(s.position); scene.add(core);
+  return { s, l, ph: Math.random() * 9 }; });
+// 標（チェックポイント）
+const cpObjs = C.cps.map((c, i) => {
+  const g = new THREE.Group(); g.position.set(c.x, c.y, c.z);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.1, 1.3, 40), new THREE.MeshBasicMaterial({ color: 0x5c6a72, side: THREE.DoubleSide, transparent: true, opacity: .8 })); ring.rotation.x = -Math.PI / 2; ring.position.y = .03; g.add(ring);
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 5, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x5c6a72, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false })); col.position.y = 2.5; g.add(col);
+  scene.add(g); return { ring, col };
+});
+function paintCps() { cpObjs.forEach((o, i) => { const on = i <= S.cp; o.ring.material.color.set(on ? 0xc29a48 : 0x5c6a72); o.col.material.color.set(on ? 0xc29a48 : 0x5c6a72); }); }
+// 灯台（どこからでも見える光の柱）
+const goalG = new THREE.Group(); goalG.position.set(C.goal.x, C.goal.y, C.goal.z); scene.add(goalG);
+{ const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, .12, 10, 48), new THREE.MeshBasicMaterial({ color: 0xe0b86a })); ring.position.y = 1.9; goalG.add(ring); goalG.userData.ring = ring;
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(.5, .9, 500, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xd8b46a, transparent: true, opacity: .16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); beam.position.y = 250; goalG.add(beam);
+  const gl = new THREE.PointLight(0xe0b86a, 30, 18, 1.4); gl.position.y = 2; goalG.add(gl); }
+// 星
+{ const r = mulberry32(7), p = []; for (let i = 0; i < 1600; i++) { const u = r() * 2 - 1, th = r() * 6.283, s = Math.sqrt(1 - u * u); p.push(Math.cos(th) * s * 600, Math.abs(u) * 600 + 40, Math.sin(th) * s * 600); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x9aa4b0, size: 1.4, sizeAttenuation: false, fog: false, transparent: true, opacity: .7 }))); }
+
+// ================= 入力・画面 =================
+const $ = id => document.getElementById(id);
+const keys = {}, inp = { fwd: 0, strafe: 0, jump: false };
+let playing = false, jumpQ = false, touchMove = { x: 0, y: 0 };
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') { jumpQ = true; e.preventDefault(); } if (e.code === 'KeyR' && playing) { respawn(); say('標へ戻った'); } });
+addEventListener('keyup', e => { keys[e.code] = false; });
+const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0; if (isTouch) document.body.classList.add('touch');
+renderer.domElement.addEventListener('click', () => { if (playing && !isTouch && document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock(); });
+addEventListener('mousemove', e => { if (document.pointerLockElement === renderer.domElement) { P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022)); } });
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing && !S.cleared && !isTouch) pause(); });
+{ // タッチ：左で移動、右で視点
+  const knob = $('knob'); let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
+  $('stick').addEventListener('touchstart', e => { const t = e.changedTouches[0]; sid = t.identifier; sx = t.clientX; sy = t.clientY; knob.style.display = 'block'; knob.style.left = sx + 'px'; knob.style.top = sy + 'px'; e.preventDefault(); }, { passive: false });
+  $('look').addEventListener('touchstart', e => { const t = e.changedTouches[0]; lid = t.identifier; lx = t.clientX; ly = t.clientY; e.preventDefault(); }, { passive: false });
+  addEventListener('touchmove', e => { for (const t of e.changedTouches) {
+    if (t.identifier === sid) { const dx = t.clientX - sx, dy = t.clientY - sy, d = Math.hypot(dx, dy), m = Math.min(1, d / 50); touchMove = { x: d ? dx / d * m : 0, y: d ? -dy / d * m : 0 }; knob.firstChild.style.transform = `translate(${dx / d * Math.min(d, 40) || 0}px,${dy / d * Math.min(d, 40) || 0}px)`; }
+    if (t.identifier === lid) { P.yaw -= (t.clientX - lx) * .006; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - (t.clientY - ly) * .006)); lx = t.clientX; ly = t.clientY; } } }, { passive: false });
+  addEventListener('touchend', e => { for (const t of e.changedTouches) { if (t.identifier === sid) { sid = null; touchMove = { x: 0, y: 0 }; knob.style.display = 'none'; } if (t.identifier === lid) lid = null; } });
+  $('tJump').addEventListener('touchstart', e => { jumpQ = true; e.preventDefault(); e.stopPropagation(); }, { passive: false });
+  $('tBack').addEventListener('touchstart', e => { respawn(); say('標へ戻った'); e.preventDefault(); e.stopPropagation(); }, { passive: false });
+  $('tPause').addEventListener('touchstart', e => { pause(); e.preventDefault(); e.stopPropagation(); }, { passive: false });
+}
+let msgT = 0; function say(t) { const m = $('msg'); m.textContent = t; m.classList.add('on'); clearTimeout(msgT); msgT = setTimeout(() => m.classList.remove('on'), 2600); }
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('maze1.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('maze1.' + k, JSON.stringify(v)); } catch (e) { } } };
+function showZone() { const z = C.cps[S.cp]; $('zone').firstChild.textContent = z.name; $('zone').lastChild.textContent = ZONES[z.zone].sub; }
+function onCp(i) { paintCps(); showZone(); say(i && C.cps[i].zone !== C.cps[i - 1].zone ? C.cps[i].name.replace('　', '「') + '」' : '標に触れた'); store.set('save', { cp: S.cp, time: S.time, falls: S.falls }); }
+function onFall() { say('落ちた。標へ戻る'); }
+function onClear() {
+  playing = false; if (document.pointerLockElement) document.exitPointerLock();
+  const best = store.get('best'); if (!best || S.time < best) store.set('best', S.time); store.set('save', null);
+  $('rTime').textContent = fmt(S.time); $('rFalls').textContent = S.falls + ' 回'; $('rBest').textContent = fmt(Math.min(best || 1e9, S.time)); $('clear').classList.remove('hide');
+}
+const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+function begin(save) {
+  S.cp = save ? save.cp : 0; S.time = save ? save.time : 0; S.falls = save ? save.falls : 0; S.cleared = false;
+  respawn(); paintCps(); showZone(); ['title', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); playing = true;
+  if (!isTouch) renderer.domElement.requestPointerLock();
+  say(C.cps[S.cp].name.replace('　', '「') + '」');
+}
+function pause() { if (!playing) return; playing = false; $('pzone').textContent = C.cps[S.cp].name; $('pause').classList.remove('hide'); }
+$('startBtn').onclick = () => begin(null);
+$('contBtn').onclick = () => begin(store.get('save'));
+if (store.get('save')) $('contBtn').style.display = '';
+$('resumeBtn').onclick = () => { $('pause').classList.add('hide'); playing = true; if (!isTouch) renderer.domElement.requestPointerLock(); };
+$('backBtn').onclick = () => { respawn(); $('resumeBtn').onclick(); };
+$('restartBtn').onclick = () => { store.set('save', null); begin(null); };
+$('againBtn').onclick = () => begin(null);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+// ================= ループ =================
+respawn(); paintCps(); showZone();
+let last = performance.now(), acc = 0, bob = 0, fogD = .05, saveT = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (playing) {
+    inp.fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touchMove.y;
+    inp.strafe = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + touchMove.x;
+    if (keys.ArrowLeft) P.yaw += dt * 2.4; if (keys.ArrowRight) P.yaw -= dt * 2.4;
+    acc += dt; const h = 1 / 120;
+    while (acc >= h) { inp.jump = jumpQ; jumpQ = false; step(h, inp); acc -= h; if (!playing) break; }
+    S.time += dt; saveT += dt; if (saveT > 5) { saveT = 0; store.set('save', { cp: S.cp, time: S.time, falls: S.falls }); }
+    $('time').textContent = fmt(S.time); $('falls').textContent = '落下 ' + S.falls;
+  } else updateDyn(S.t += 0);
+  const sp = Math.hypot(P.vx, P.vz); if (P.ground && sp > 1) bob += dt * sp * 1.6;
+  camera.position.set(P.x, P.y + EYE + Math.sin(bob * 2) * .035, P.z);
+  camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+  lantern.position.set(P.x + Math.cos(P.yaw) * .35, P.y + 1.25, P.z - Math.sin(P.yaw) * .35);
+  lantern.intensity = 8.5 + Math.sin(now * .013) * .4 + Math.sin(now * .031) * .3;
+  fogD += (ZONES[C.cps[S.cp].zone].fog - fogD) * Math.min(1, dt * 1.5); scene.fog.density = fogD;
+  for (const o of dynMesh) { const b = o.b; let y = b.c[1], sx = 0;
+    if (b.kind === 'crumble' && b.trig) { const el = S.t - b.trig; if (el < .6) sx = Math.sin(el * 90) * .05 * el / .6; else if (el < 4.6) y -= (el - .6) * (el - .6) * 6; }
+    o.m.visible = !(b.kind === 'crumble' && b.trig && S.t - b.trig > 2.5); o.m.position.set(b.c[0] + sx, y, b.c[2]); }
+  S.kick = Math.max(0, S.kick - dt * 3); padRings.forEach(r => { r.scale.setScalar(1 + S.kick * .4); r.material.color.setHSL(.06, 1, .45 + Math.sin(now * .004) * .08); });
+  lampObjs.forEach(o => { const f = .9 + Math.sin(now * .007 + o.ph) * .06 + Math.sin(now * .023 + o.ph) * .04; o.s.scale.set(3.2 * f, 3.2 * f, 1); });
+  goalG.userData.ring.rotation.y = now * .0006;
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+// 自動テスト用
+window.__g = { C, P, S, B, step, mvPos, respawn, near, consts: { R, H, STEP, RUN, JUMP, G, PADV }, begin, setPlaying: v => playing = v };
+</script>
+</body>
+</html>
