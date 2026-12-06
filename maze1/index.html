@@ -77,11 +77,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // ================= コース生成（描画と無関係。自動テストからも使う） =================
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const ZONES = [
-  { name: '第一区　霧の迷宮', sub: '袋小路が多い。灯りに惑わされるな', fog: .062 },
-  { name: '第二区　奈落の飛び石', sub: '脇道は行き止まり。本道を見極めよ', fog: .03 },
-  { name: '第三区　崩落橋', sub: '細い梁・崩れる床・可動床・昇降台', fog: .028 },
-  { name: '第四区　大塔', sub: '外壁の足場を螺旋に登る', fog: .02 },
-  { name: '第五区　天空回廊', sub: '灯台は見えている。道は見えない', fog: .05 },
+  { name: '第一区　霧の迷宮', sub: '袋小路が多い。灯りに惑わされるな', fog: .042 },
+  { name: '第二区　奈落の飛び石', sub: '脇道は行き止まり。本道を見極めよ', fog: .02 },
+  { name: '第三区　崩落橋', sub: '細い梁・崩れる床・可動床・昇降台', fog: .019 },
+  { name: '第四区　大塔', sub: '外壁の足場を螺旋に登る', fog: .014 },
+  { name: '第五区　天空回廊', sub: '灯台は見えている。道は見えない', fog: .034 },
 ];
 function easeIO(x) { return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
 function mvPos(b, t) {
@@ -332,14 +332,14 @@ function respawn() { const c = C.cps[S.cp]; P.x = c.x; P.y = c.y + .01; P.z = c.
 // ================= 描画 =================
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.45;
 document.body.prepend(renderer.domElement);
-const scene = new THREE.Scene(); const SKY = new THREE.Color(0x07090b); scene.background = SKY;
-scene.fog = new THREE.FogExp2(0x07090b, .05);
+const scene = new THREE.Scene(); const SKY = new THREE.Color(0x11161b); scene.background = SKY;
+scene.fog = new THREE.FogExp2(0x11161b, .035);
 const camera = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, .05, 900);
-scene.add(new THREE.HemisphereLight(0x5a6a7a, 0x14120f, .95));
-const moon = new THREE.DirectionalLight(0x9fb2c8, .85); moon.position.set(-60, 120, -40); scene.add(moon);
-const lantern = new THREE.PointLight(0xffb469, 9, 24, 1.25); scene.add(lantern);
+scene.add(new THREE.HemisphereLight(0x7a8a9a, 0x2a2620, 1.7));
+const moon = new THREE.DirectionalLight(0xaabbd0, 1.4); moon.position.set(-60, 120, -40); scene.add(moon);
+const lantern = new THREE.PointLight(0xffb469, 14, 30, 1.2); scene.add(lantern);
 
 function tex(kind, base) {
   const r = mulberry32(kind.length * 977 + 13), c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
@@ -485,7 +485,7 @@ function frame(now) {
   camera.position.set(P.x, P.y + EYE + Math.sin(bob * 2) * .035, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
   lantern.position.set(P.x + Math.cos(P.yaw) * .35, P.y + 1.25, P.z - Math.sin(P.yaw) * .35);
-  lantern.intensity = 8.5 + Math.sin(now * .013) * .4 + Math.sin(now * .031) * .3;
+  lantern.intensity = 13.5 + Math.sin(now * .013) * .4 + Math.sin(now * .031) * .3;
   fogD += (ZONES[C.cps[S.cp].zone].fog - fogD) * Math.min(1, dt * 1.5); scene.fog.density = fogD;
   for (const o of dynMesh) { const b = o.b; let y = b.c[1], sx = 0;
     if (b.kind === 'crumble' && b.trig) { const el = S.t - b.trig; if (el < .6) sx = Math.sin(el * 90) * .05 * el / .6; else if (el < 4.6) y -= (el - .6) * (el - .6) * 6; }
