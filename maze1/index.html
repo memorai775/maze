@@ -77,7 +77,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // ================= コース生成（描画と無関係。自動テストからも使う） =================
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const ZONES = [
-  { name: '第一区　霧の迷宮', sub: '袋小路が多い。灯りに惑わされるな', fog: .05 },
+  { name: '第一区　霧の迷宮', sub: '動く壁・ワープ床・一方通行・落とし穴・針・影・暗闇。二階もある', fog: .05 },
   { name: '第二区　奈落の飛び石', sub: '脇道は行き止まり。本道を見極めよ', fog: .027 },
   { name: '第三区　崩落橋', sub: '細い梁・崩れる床・可動床・昇降台', fog: .025 },
   { name: '第四区　狂い回廊', sub: '見えない橋・偽の足場・消える足場・押し出す柱・突風・氷・逆走床', fog: .03 },
@@ -105,46 +105,126 @@ function buildCourse() {
   const cp = (x, y, z, zone, name) => cps.push({ x, y, z, zone, name: name || ZONES[zone].name });
   const hitsAny = (cx, cz, hx, hz, top, m) => boxes.some(b => cx + hx + m > b.min[0] && cx - hx - m < b.max[0] && cz + hz + m > b.min[2] && cz - hz - m < b.max[2] && top + 3 > b.min[1] && top - 3 < b.max[1]);
 
-  // ---- 第一区：霧の迷宮 ----
-  const N = 31, S = 6, E = [], So = [], vis = [];
-  for (let j = 0; j < N; j++) { E.push(Array(N).fill(true)); So.push(Array(N).fill(true)); vis.push(Array(N).fill(false)); }
-  const st = [[0, 0]]; vis[0][0] = true;
-  while (st.length) {
-    const [i, j] = st[st.length - 1];
-    const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [i + dx, j + dy, dx, dy]).filter(([a, b]) => a >= 0 && b >= 0 && a < N && b < N && !vis[b][a]);
-    if (!nb.length) { st.pop(); continue; }
-    const [a, b, dx, dy] = nb[Math.floor(rng() * nb.length)];
-    if (dx === 1) E[j][i] = false; if (dx === -1) E[j][a] = false; if (dy === 1) So[j][i] = false; if (dy === -1) So[b][i] = false;
-    vis[b][a] = true; st.push([a, b]);
-  }
-  for (let k = 0; k < 75; k++) { const i = Math.floor(rng() * (N - 1)), j = Math.floor(rng() * (N - 1)); if (rng() < .5) E[j][i] = false; else So[j][i] = false; }
-  E[N - 1][N - 1] = false; // 出口（東）
-  const W = N * S;
-  add(W / 2, 0, W / 2, W, W, 'floor', 1);
-  add(0, 5, W / 2, .6, W + .6, 'wall', 5); add(W / 2, 5, 0, W + .6, .6, 'wall', 5);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    if (E[j][i]) add((i + 1) * S, 5, j * S + S / 2, .6, S + .6, 'wall', 5);
-    if (So[j][i]) add(i * S + S / 2, 5, (j + 1) * S, S + .6, .6, 'wall', 5);
-  }
-  const open = (i, j, dx, dy) => dx === 1 ? !E[j][i] : dx === -1 ? (i > 0 && !E[j][i - 1]) : dy === 1 ? !So[j][i] : (j > 0 && !So[j - 1][i]);
-  { // 迷路の最短路（自動テスト用）と袋小路の偽の灯り
-    const prev = {}, q = [[0, 0]]; prev['0,0'] = null;
-    while (q.length) { const [i, j] = q.shift(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + dx, b = j + dy; if (a < 0 || b < 0 || a >= N || b >= N || !open(i, j, dx, dy) || (a + ',' + b) in prev) continue; prev[a + ',' + b] = [i, j]; q.push([a, b]); } }
-    const path = []; for (let c = [N - 1, N - 1]; c; c = prev[c[0] + ',' + c[1]]) path.unshift(c);
-    path.forEach(([i, j]) => wp(i * S + S / 2, 0, j * S + S / 2, 0));
-    const dead = [];
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if ((i | j) === 0 || (i === N - 1 && j === N - 1)) continue; const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => open(i, j, dx, dy)).length; if (n === 1) dead.push([i, j]); }
-    dead.sort(() => rng() - .5).slice(0, 32).forEach(([i, j]) => lamps.push({ x: i * S + S / 2, y: 2.2, z: j * S + S / 2, fake: true }));
-  }
+  // ---- 第一区：霧の迷宮（一階と二階） ----
+  const S = 6, spikes = [], warps = [], darks = [], levels = [], shadeStart = [];
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const genMaze = (N, si, sj, ei, ej, loops) => {
+    const E = [], So = [], vis = [];
+    for (let j = 0; j < N; j++) { E.push(Array(N).fill(true)); So.push(Array(N).fill(true)); vis.push(Array(N).fill(false)); }
+    const st = [[si, sj]]; vis[sj][si] = true;
+    while (st.length) {
+      const [i, j] = st[st.length - 1];
+      const nb = DIRS.map(([dx, dy]) => [i + dx, j + dy, dx, dy]).filter(([a, b]) => a >= 0 && b >= 0 && a < N && b < N && !vis[b][a]);
+      if (!nb.length) { st.pop(); continue; }
+      const [a, b, dx, dy] = nb[Math.floor(rng() * nb.length)];
+      if (dx === 1) E[j][i] = false; if (dx === -1) E[j][a] = false; if (dy === 1) So[j][i] = false; if (dy === -1) So[b][i] = false;
+      vis[b][a] = true; st.push([a, b]);
+    }
+    for (let k = 0; k < loops; k++) { const i = Math.floor(rng() * (N - 1)), j = Math.floor(rng() * (N - 1)); if (rng() < .5) E[j][i] = false; else So[j][i] = false; }
+    E[ej][ei] = false;
+    const open = (i, j, dx, dy) => dx === 1 ? (i < N - 1 && !E[j][i]) : dx === -1 ? (i > 0 && !E[j][i - 1]) : dy === 1 ? (j < N - 1 && !So[j][i]) : (j > 0 && !So[j - 1][i]);
+    const prev = {}, q = [[si, sj]]; prev[si + ',' + sj] = null;
+    while (q.length) { const [i, j] = q.shift(); for (const [dx, dy] of DIRS) { const a = i + dx, b = j + dy; if (a < 0 || b < 0 || a >= N || b >= N || !open(i, j, dx, dy) || (a + ',' + b) in prev) continue; prev[a + ',' + b] = [i, j]; q.push([a, b]); } }
+    const path = []; for (let c = [ei, ej]; c; c = prev[c[0] + ',' + c[1]]) path.unshift(c);
+    return { N, E, So, open, path };
+  };
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(rng() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
+  // 一階を作り、仕掛けを配る
+  const buildLevel = (M, x0, z0, y, wallH, opt) => {
+    const N = M.N, cx = i => x0 + i * S + S / 2, cz = j => z0 + j * S + S / 2, lv = { N, x0, z0, y, open: M.open };
+    levels.push(lv);
+    const key = (i, j) => i + ',' + j, onPath = new Map(M.path.map(([i, j], k) => [key(i, j), k]));
+    // 正解の道のうち、まっすぐな通路（前後が反対側）を数える
+    const straight = [];
+    for (let k = 3; k < M.path.length - 3; k++) { const [pi, pj] = M.path[k - 1], [i, j] = M.path[k], [ni, nj] = M.path[k + 1]; if (pi - i === -(ni - i) && pj - j === -(nj - j)) straight.push({ k, i, j, axis: pi !== i ? 'x' : 'z' }); }
+    shuffle(straight);
+    const used = [], far = k => used.every(u => Math.abs(u - k) >= 3);
+    const trapC = new Map(), spikeC = new Map();
+    for (const s of straight) { if (trapC.size >= opt.traps) break; if (far(s.k)) { used.push(s.k); trapC.set(key(s.i, s.j), s); } }
+    for (const s of straight) { if (spikeC.size >= opt.spikes) break; if (far(s.k)) { used.push(s.k); spikeC.set(key(s.i, s.j), s); } }
+    const off = []; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (!onPath.has(key(i, j))) off.push([i, j]);
+    shuffle(off);
+    const holes = new Set(off.splice(0, opt.holes).map(([i, j]) => key(i, j)));
+    const offTraps = off.splice(0, opt.offTraps), offWarps = off.splice(0, opt.warps.length), offSpikes = off.splice(0, opt.offSpikes);
+    offTraps.forEach(([i, j]) => trapC.set(key(i, j), { i, j, axis: rng() < .5 ? 'x' : 'z', off: true }));
+    // 床（落とし穴の所は三つに割る）
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const k = key(i, j); if (holes.has(k)) continue;
+      const t = trapC.get(k);
+      if (!t) { add(cx(i), y, cz(j), S, S, 'floor', 1); continue; }
+      const L = 2.4, a = (S - L) / 2;
+      if (t.axis === 'x') { add(cx(i) - S / 2 + a / 2, y, cz(j), a, S, 'floor', 1); add(cx(i) + S / 2 - a / 2, y, cz(j), a, S, 'floor', 1); add(cx(i), y, cz(j), L, S, 'trap', 1); }
+      else { add(cx(i), y, cz(j) - S / 2 + a / 2, S, a, 'floor', 1); add(cx(i), y, cz(j) + S / 2 - a / 2, S, a, 'floor', 1); add(cx(i), y, cz(j), S, L, 'trap', 1); }
+    }
+    // 針の床
+    const spikeIdx = new Map();
+    const addSpike = (i, j, axis) => { const hl = axis === 'x' ? 1.5 : 2.7, hw = axis === 'x' ? 2.7 : 1.5; spikes.push({ x0: cx(i) - hl, x1: cx(i) + hl, z0: cz(j) - hw, z1: cz(j) + hw, y, per: 3.2, on: 1.1, ph: rng() }); return spikes.length - 1; };
+    spikeC.forEach((s, k) => spikeIdx.set(k, addSpike(s.i, s.j, s.axis)));
+    offSpikes.forEach(([i, j]) => addSpike(i, j, rng() < .5 ? 'x' : 'z'));
+    // 壁（一部は動く壁）
+    const H = wallH, top = y + H;
+    add(x0, top, z0 + N * S / 2, .6, N * S + .6, 'wall', H); add(x0 + N * S / 2, top, z0, N * S + .6, .6, 'wall', H);
+    const pathEdge = new Set(); for (let k = 0; k + 1 < M.path.length; k++) { const [a, b] = M.path[k], [c, d] = M.path[k + 1]; pathEdge.add(key(Math.min(a, c), Math.min(b, d)) + (a !== c ? 'E' : 'S')); }
+    const mwChoice = new Set(), mwOpen = [];
+    { const closed = [], opened = [];
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        if (i < N - 1) (M.E[j][i] ? closed : opened).push([i, j, 'E']);
+        if (j < N - 1) (M.So[j][i] ? closed : opened).push([i, j, 'S']); }
+      shuffle(closed).slice(0, opt.mwClosed).forEach(([i, j, d]) => mwChoice.add(key(i, j) + d));
+      shuffle(opened.filter(([i, j, d]) => !pathEdge.has(key(i, j) + d))).slice(0, opt.mwOpen).forEach(e => mwOpen.push(e)); }
+    const wallAt = (i, j, d, kind, extra) => d === 'E' ? add(x0 + (i + 1) * S, top, cz(j), .6, S + .6, kind, H, extra) : add(cx(i), top, z0 + (j + 1) * S, S + .6, .6, kind, H, extra);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (M.E[j][i]) { const m = mwChoice.has(key(i, j) + 'E'); wallAt(i, j, 'E', m ? 'mwall' : 'wall', m ? { mw: { per: 7 + rng() * 6, ph: rng(), up: .55 }, k: 1 } : {}); }
+      if (M.So[j][i]) { const m = mwChoice.has(key(i, j) + 'S'); wallAt(i, j, 'S', m ? 'mwall' : 'wall', m ? { mw: { per: 7 + rng() * 6, ph: rng(), up: .55 }, k: 1 } : {}); }
+    }
+    mwOpen.forEach(([i, j, d]) => wallAt(i, j, d, 'mwall', { mw: { per: 6 + rng() * 6, ph: rng(), up: .45 }, k: 0 }));
+    // 一方通行の扉（正解の道の上に、進む向きにだけ）
+    const doorAt = new Set(); { const cand = []; for (let k = 3; k + 1 < M.path.length - 2; k++) { const a = key(...M.path[k]), b = key(...M.path[k + 1]); if (!trapC.has(a) && !trapC.has(b) && !spikeC.has(a) && !spikeC.has(b)) cand.push(k); }
+      shuffle(cand); const pick = []; for (const k of cand) { if (pick.length >= opt.doors) break; if (pick.every(p => Math.abs(p - k) > 6)) pick.push(k); }
+      pick.forEach(k => { const [i, j] = M.path[k], [ni, nj] = M.path[k + 1];
+        if (ni !== i) { const gx = x0 + Math.max(i, ni) * S, dir = ni > i ? 1 : -1; add(gx, y + 4.4, cz(j), .3, S - .6, 'gate', 4.4, { gate: { ax: 'x', g: gx, dir } }); }
+        else { const gz = z0 + Math.max(j, nj) * S, dir = nj > j ? 1 : -1; add(cx(i), y + 4.4, gz, S - .6, .3, 'gate', 4.4, { gate: { ax: 'z', g: gz, dir } }); }
+        doorAt.add(k); }); }
+    // ワープ床
+    offWarps.forEach(([i, j], n) => { const w = opt.warps[n](M, cx, cz); warps.push({ x: cx(i), y, z: cz(j), tx: w[0], ty: w[1], tz: w[2], fwd: w[3] }); });
+    // 袋小路の偽の灯り
+    const dead = []; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { if (onPath.has(key(i, j)) || holes.has(key(i, j))) continue; if (DIRS.filter(([dx, dy]) => M.open(i, j, dx, dy)).length === 1) dead.push([i, j]); }
+    shuffle(dead).slice(0, opt.lamps).forEach(([i, j]) => lamps.push({ x: cx(i), y: y + 2.2, z: cz(j), fake: true }));
+    // 影の出発点（入口から離れた所）
+    shuffle(off.filter(([i, j]) => Math.abs(i - M.path[0][0]) + Math.abs(j - M.path[0][1]) > 8)).slice(0, opt.shades).forEach(([i, j]) => shadeStart.push({ lv: levels.length - 1, i, j }));
+    // 自動テスト用の道順（落とし穴は跳び越し、針の前では待つ）
+    M.path.forEach(([i, j]) => { const k = key(i, j); if (spikeC.has(k)) { route.push({ spike: spikeIdx.get(k), zone: 0 }); return; } if (trapC.has(k)) return; wp(cx(i), y, cz(j), 0); });
+    return { cx, cz };
+  };
+  const N = 31, W = N * S, X2 = 96, Z2 = 96;
+  const M1 = genMaze(N, 0, 0, N - 1, N - 1, 75);
+  const M2 = genMaze(15, 14, 12, 14, 0, 18); M2.E[12][14] = false; // 二階：東の (14,12) から入り、東の (14,0) から出る
+  const toStart = () => [Math.floor(rng() * 3) * S + S / 2, 0, Math.floor(rng() * 3) * S + S / 2, false];
+  const fwd1 = M => { const [i, j] = M1.path[Math.floor(M1.path.length * (.5 + rng() * .35))]; return [i * S + S / 2, 0, j * S + S / 2, true]; };
+  const w1 = []; for (let n = 0; n < 14; n++) w1.push(n % 2 ? toStart : fwd1);
+  buildLevel(M1, 0, 0, 0, 5, { traps: 8, spikes: 8, holes: 0, offTraps: 14, offSpikes: 6, warps: w1, mwClosed: 70, mwOpen: 45, doors: 6, lamps: 32, shades: 5 });
+  darks.push({ x0: 6 * S, x1: 17 * S, z0: 10 * S, z1: 21 * S, y0: -1, y1: 4 });
+  darks.push({ x0: 20 * S, x1: 29 * S, z0: 2 * S, z1: 9 * S, y0: -1, y1: 4 });
   cp(3, 0, 3, 0);
+  // 出口の通路と二階への階段
   add(W + 4, 0, W - 3, 8, 6, 'floor', 1);
-  add(W + 4, 5, W - 6, 8, .6, 'wall', 5); add(W + 4, 5, W, 8, .6, 'wall', 5);
-  wp(W + 3, 0, W - 3, 0);
+  add(W + 1, 5, W - 6, 2, .6, 'wall', 5); add(W + 4, 5, W, 8, .6, 'wall', 5);
   lamps.push({ x: W + 7.4, y: 2.4, z: W - 3, fake: false });
+  wp(W + 3, 0, W - 3, 0); wp(W + 5, 0, W - 5.2, 0);
+  for (let s = 1; s <= 16; s++) { const t = s * .375; add(W + 5, t, W - 6 - (s - .5) * .5, 6, .5, 'stone', t); }
+  add(W + 4, 6, 169.25, 8, 6.5, 'stone', 6);
+  wp(W + 5, 6, 171, 0); wp(W + 3, 6, 171, 0);
+  cp(W + 4, 6, 169, 0, '第一区　霧の迷宮・二階');
+  const w2 = [() => [3, 0, 3, false], M => { const [i, j] = M2.path[Math.floor(M2.path.length * .7)]; return [X2 + i * S + S / 2, 6, Z2 + j * S + S / 2, true]; }, () => [X2 + 14 * S + 3, 6, Z2 + 12 * S + 3, false]];
+  buildLevel(M2, X2, Z2, 6, 4, { traps: 2, spikes: 2, holes: 16, offTraps: 4, offSpikes: 2, warps: w2, mwClosed: 10, mwOpen: 6, doors: 2, lamps: 6, shades: 2 });
+  add(W + 4, 6, Z2 + 3, 8, 6, 'floor', 1);
+  add(W + 4, 10, Z2, 8, .6, 'wall', 4); add(W + 4, 10, Z2 + 6, 8, .6, 'wall', 4);
+  wp(W + 3, 6, Z2 + 3, 0);
+  lamps.push({ x: W + 7.4, y: 8.4, z: Z2 + 3, fake: false });
 
   // ---- 第二区：奈落の飛び石 ----
-  cp(W + 6, 0, W - 3, 1);
-  let prev = { x: W + 4, z: W - 3, top: 0, hx: 4, hz: 3 }, head = 0;
+  cp(W + 6, 6, Z2 + 3, 1);
+  let prev = { x: W + 4, z: Z2 + 3, top: 6, hx: 4, hz: 3 }, head = 0;
   const exitD = (p, c, s) => Math.min(Math.abs(c) > 1e-6 ? p.hx / Math.abs(c) : 1e9, Math.abs(s) > 1e-6 ? p.hz / Math.abs(s) : 1e9);
   const stoneStep = (p, h, size, g, rise, kind = 'stone') => {
     const c = Math.cos(h), s = Math.sin(h), hs = size / 2;
@@ -294,14 +374,14 @@ function buildCourse() {
   for (let k = 1; k < chain.length; k++) { const a = chain[k - 1], b = chain[k], key = lk(a, b); let pts = edgeWps[key]; if (a > b) pts = pts.slice().reverse(); pts.forEach(p => wp(p[0], p[1], p[2], 5)); const n = node(b % G, (b / G) | 0); wp(n.x, n.top, n.z, 5); }
   const gn = node(far % G, (far / G) | 0);
   const goal = { x: gn.x, y: gn.top, z: gn.z };
-  return { boxes, cps, route, lamps, winds, goal, maze: { N, S }, tower: { TX, TZ, roof }, sky: { ox, oz, G, SP } };
+  return { boxes, cps, route, lamps, winds, spikes, warps, darks, levels, shadeStart, goal, maze: { N, S }, tower: { TX, TZ, roof }, sky: { ox, oz, G, SP } };
 }
 
 // ================= 物理 =================
 const C = buildCourse();
 const B = C.boxes;
 const R = .3, H = 1.7, EYE = 1.6, STEP = .4, G = 22, JUMP = 8.2, RUN = 6.5, PADV = 14;
-const dyn = B.filter(b => b.mv || b.kind === 'crumble' || b.kind === 'blink' || b.kind === 'ghost');
+const dyn = B.filter(b => b.mv || ['crumble', 'blink', 'ghost', 'mwall', 'gate', 'trap'].includes(b.kind));
 const GRID = 8, grid = new Map();
 for (const b of B) { if (b.mv) continue;
   for (let gx = Math.floor(b.min[0] / GRID); gx <= Math.floor(b.max[0] / GRID); gx++) for (let gz = Math.floor(b.min[2] / GRID); gz <= Math.floor(b.max[2] / GRID); gz++) {
@@ -321,6 +401,16 @@ function updateDyn(t) {
     if (b.mv) { const p = mvPos(b, t); b.d = [p[0] - b.c[0], p[1] - b.off - b.c[1], p[2] - b.c[2]]; b.c = [p[0], p[1] - b.off, p[2]]; b.min = [b.c[0] - b.h[0], b.c[1] - b.h[1], b.c[2] - b.h[2]]; b.max = [b.c[0] + b.h[0], b.c[1] + b.h[1], b.c[2] + b.h[2]]; }
     if (b.kind === 'crumble' && b.trig) { const el = t - b.trig; b.active = el < .6; if (el > 4.6) { b.trig = 0; b.active = true; } }
     if (b.kind === 'blink') b.active = blinkOn(b, t);
+    if (b.kind === 'trap' && b.trig) { const el = t - b.trig; b.active = el < .3; if (el > 4.3) { b.trig = 0; b.active = true; } }
+    if (b.kind === 'mwall') { // 動く壁：沈んで道が開き、せり上がって塞ぐ
+      const u = ((t / b.mw.per + b.mw.ph) % 1 + 1) % 1, want = u < b.mw.up ? 1 : 0, dt = Math.max(0, t - (b.lt ?? t)); b.lt = t;
+      const prevK = b.k; b.k += Math.sign(want - b.k) * Math.min(Math.abs(want - b.k), dt * 1.4);
+      if (b.k > prevK && prevK < .05 && hitB(Object.assign({}, b, { active: true }), P.x, P.y, P.z)) b.k = prevK; // 人がいる間はせり上がらない
+      b.active = b.k > .85;
+      if (b.active && hitB(b, P.x, P.y, P.z)) { if (b.h[0] < b.h[2]) P.x = P.x < b.c[0] ? b.min[0] - R - 1e-3 : b.max[0] + R + 1e-3; else P.z = P.z < b.c[2] ? b.min[2] - R - 1e-3 : b.max[2] + R + 1e-3; }
+    }
+    if (b.kind === 'gate') { const v = b.gate.dir * ((b.gate.ax === 'x' ? P.x : P.z) - b.gate.g), m = R + .15 + .08; // 通り抜けたら閉じ、手前側へ戻ったら開く
+      if (v > m) b.closed = true; else if (v < -m) b.closed = false; b.active = !!b.closed; }
     if (b.kind === 'push' && hitB(b, P.x, P.y, P.z)) { // 柱に押し出される
       P.x += b.d[0]; P.z += b.d[2];
       if (hitB(b, P.x, P.y, P.z)) { if (Math.abs(b.d[2]) >= Math.abs(b.d[0])) P.z = b.d[2] > 0 ? b.max[2] + R + 1e-3 : b.min[2] - R - 1e-3; else P.x = b.d[0] > 0 ? b.max[0] + R + 1e-3 : b.min[0] - R - 1e-3; }
@@ -363,14 +453,48 @@ function step(dt, inp) {
   }
   const g = P.ground;
   if (g) {
-    if (g.kind === 'crumble' && !g.trig) g.trig = S.t;
+    if ((g.kind === 'crumble' || g.kind === 'trap') && !g.trig) g.trig = S.t;
     if (g.kind === 'pad') { P.vy = PADV; P.ground = null; S.kick = 1; }
   }
   // 標・落下・灯台
   const c = C.cps;
   for (let i = S.cp + 1; i < c.length; i++) if (Math.hypot(P.x - c[i].x, P.z - c[i].z) < 2.4 && Math.abs(P.y - c[i].y) < 2.5) { S.cp = i; onCp(i); }
-  if (P.y < c[S.cp].y - 32) { S.falls++; respawn(); onFall(); }
+  if (P.y < c[S.cp].y - 32 || (c[S.cp].zone === 0 && P.y < -6)) { S.falls++; respawn(); onFall(); }
+  for (const sp of C.spikes) if (P.x > sp.x0 - R && P.x < sp.x1 + R && P.z > sp.z0 - R && P.z < sp.z1 + R && P.y < sp.y + .55 && P.y > sp.y - .5 && spikeState(sp, S.t) > .6) { hurt('針に貫かれた。標へ戻る'); break; }
+  S.warpCd = Math.max(0, (S.warpCd || 0) - dt);
+  if (!S.warpCd && P.ground) for (const w of C.warps) if (Math.hypot(P.x - w.x, P.z - w.z) < 1.0 && Math.abs(P.y - w.y) < .3) { P.x = w.tx; P.y = w.ty + .01; P.z = w.tz; P.vx = P.vz = P.vy = 0; P.ground = null; S.warpCd = 1.5; S.warped = 1; onWarp(); break; }
+  updateShades(dt);
   if (!S.cleared && Math.hypot(P.x - C.goal.x, P.z - C.goal.z) < 1.8 && Math.abs(P.y - C.goal.y) < 1.5) { S.cleared = true; onClear(); }
+}
+function hurt(msg) { S.falls++; respawn(); onHurt(msg); }
+// 針：0=隠れている 0.3=先が覗く 1=出ている
+function spikeState(sp, t) { const u = ((t / sp.per + sp.ph) % 1 + 1) % 1, on = sp.on / sp.per, warn = .35 / sp.per; return u < on ? 1 : u > 1 - warn ? .3 : 0; }
+// 影：迷路をうろつき、近づくと追ってくる。ランタンを向けるとひるむ
+const shades = C.shadeStart.map(s => { const L = C.levels[s.lv]; return { lv: s.lv, i: s.i, j: s.j, pi: -1, pj: -1, ti: s.i, tj: s.j, x: L.x0 + s.i * 6 + 3, z: L.z0 + s.j * 6 + 3, y: L.y, chase: false, flinch: 0 }; });
+function shadeNext(sh) {
+  const L = C.levels[sh.lv], N = L.N, D = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const pi = Math.floor((P.x - L.x0) / 6), pj = Math.floor((P.z - L.z0) / 6);
+  sh.chase = Math.abs(P.y - L.y) < 2.5 && pi >= 0 && pj >= 0 && pi < N && pj < N && Math.hypot(P.x - sh.x, P.z - sh.z) < 16;
+  if (sh.chase) { // 迷路の道に沿って最短で近づく
+    const prev = new Map([[sh.i + ',' + sh.j, null]]), q = [[sh.i, sh.j]]; let found = null;
+    while (q.length && !found) { const [i, j] = q.shift(); for (const [dx, dy] of D) { const a = i + dx, b = j + dy, k = a + ',' + b; if (prev.has(k) || !L.open(i, j, dx, dy)) continue; prev.set(k, [i, j]); if (a === pi && b === pj) { found = [a, b]; break; } q.push([a, b]); } }
+    if (found) { let c = found; while (prev.get(c[0] + ',' + c[1]) && (prev.get(c[0] + ',' + c[1])[0] !== sh.i || prev.get(c[0] + ',' + c[1])[1] !== sh.j)) c = prev.get(c[0] + ',' + c[1]); sh.ti = c[0]; sh.tj = c[1]; return; }
+  }
+  const nb = D.filter(([dx, dy]) => L.open(sh.i, sh.j, dx, dy)).map(([dx, dy]) => [sh.i + dx, sh.j + dy]);
+  const fw = nb.filter(([a, b]) => a !== sh.pi || b !== sh.pj), pick = (fw.length ? fw : nb);
+  const [a, b] = pick[Math.floor(Math.random() * pick.length)] || [sh.i, sh.j]; sh.ti = a; sh.tj = b;
+}
+function updateShades(dt) {
+  for (const sh of shades) {
+    const L = C.levels[sh.lv], tx = L.x0 + sh.ti * 6 + 3, tz = L.z0 + sh.tj * 6 + 3, dx = tx - sh.x, dz = tz - sh.z, d = Math.hypot(dx, dz);
+    const vx = sh.x - P.x, vz = sh.z - P.z, pd = Math.hypot(vx, vz), facing = pd < 9 && Math.abs(P.y - sh.y) < 2.5 && (-Math.sin(P.yaw) * vx - Math.cos(P.yaw) * vz) / (pd || 1) > .82;
+    sh.flinch += ((facing ? 1 : 0) - sh.flinch) * Math.min(1, dt * 5);
+    const sp = (sh.chase ? 3.7 : 2.0) * (1 - .8 * sh.flinch);
+    if (d < sp * dt + 1e-3) { sh.x = tx; sh.z = tz; sh.pi = sh.i; sh.pj = sh.j; sh.i = sh.ti; sh.j = sh.tj; shadeNext(sh); }
+    else { sh.x += dx / d * sp * dt; sh.z += dz / d * sp * dt; }
+    if (!S.noShade && pd < .85 && Math.abs(P.y - sh.y) < 1.6) { hurt('影に捕まった。標へ戻る'); // 捕まえた影は遠くへ散る
+      const L2 = C.levels[sh.lv]; sh.i = sh.ti = Math.floor(Math.random() * L2.N); sh.j = sh.tj = Math.floor(Math.random() * L2.N); sh.x = L2.x0 + sh.i * 6 + 3; sh.z = L2.z0 + sh.j * 6 + 3; }
+  }
 }
 function respawn() { const c = C.cps[S.cp]; P.x = c.x; P.y = c.y + .01; P.z = c.z; P.vx = P.vy = P.vz = 0; P.ground = null; const nx = C.route.find(r => r.x !== undefined && r.zone >= c.zone && Math.hypot(r.x - c.x, r.z - c.z) > 3); if (nx) P.yaw = Math.atan2(-(nx.x - c.x), -(nx.z - c.z)); if (typeof showZone === 'function' && window.__g) showZone(); }
 
@@ -505,8 +629,12 @@ const MAT = {
   ice: new THREE.MeshStandardMaterial({ map: tex('crack', '#8fa6b4'), roughness: .12, metalness: .1, emissive: 0x16242c, emissiveIntensity: .6 }),
   belt: new THREE.MeshStandardMaterial({ map: tex('belt', '#2f3133'), roughness: .7, metalness: .3 }),
 };
-MAT.fake = MAT.stone;
-const TS = { floor: 4, wall: 3, stone: 2.5, fake: 2.5, beam: 2, crumble: 2.2, pad: 1.8, move: 3, tower: 6, node: 3, ghost: 2, blink: 2, push: 1.5, ice: 2, belt: 1.4 };
+MAT.fake = MAT.stone; MAT.mwall = MAT.wall; MAT.trap = MAT.floor;
+MAT.gate = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#3a3a3c'; for (let x = 6; x < 128; x += 21) g.fillRect(x, 0, 6, 128); g.fillRect(0, 10, 128, 7); g.fillRect(0, 110, 128, 7);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: t, alphaMap: t, transparent: true, alphaTest: .3, metalness: .7, roughness: .45, side: THREE.DoubleSide }); })();
+const TS = { mwall: 3, gate: 1.5, trap: 4, floor: 4, wall: 3, stone: 2.5, fake: 2.5, beam: 2, crumble: 2.2, pad: 1.8, move: 3, tower: 6, node: 3, ghost: 2, blink: 2, push: 1.5, ice: 2, belt: 1.4 };
 function boxGeo(b) {
   const sx = b.h[0] * 2, sy = b.h[1] * 2, sz = b.h[2] * 2, g = new THREE.BoxGeometry(sx, sy, sz), uv = g.attributes.uv, s = TS[b.kind] || 2;
   const dims = [[sz, sy], [sz, sy], [sx, sz], [sx, sz], [sx, sy], [sx, sy]];
@@ -542,6 +670,25 @@ const hand = (() => {
   g.traverse(o => { if (o.material) o.material.fog = false; });
   return { g, lan };
 })();
+// 針の床
+const spikeObjs = C.spikes.map(sp => { const gs = [];
+  for (let x = sp.x0 + .25; x < sp.x1; x += .5) for (let z = sp.z0 + .25; z < sp.z1; z += .5) { const g = new THREE.ConeGeometry(.08, .55, 6); g.translate(x, .275, z); gs.push(g); }
+  const m = new THREE.Mesh(mergeGeometries(gs), new THREE.MeshStandardMaterial({ color: 0x8a8580, metalness: .8, roughness: .35 })); m.position.y = sp.y - .6; scene.add(m); return { sp, m, h: -.6 }; });
+// ワープ床（行き先は見た目で分からない）
+const warpTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.strokeStyle = '#fff'; g.lineWidth = 3;
+  g.beginPath(); g.arc(64, 64, 58, 0, 7); g.stroke(); g.beginPath(); g.arc(64, 64, 44, 0, 7); g.stroke();
+  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g.beginPath(); g.moveTo(64 + Math.cos(a) * 44, 64 + Math.sin(a) * 44); g.lineTo(64 + Math.cos(a + 2.1) * 44, 64 + Math.sin(a + 2.1) * 44); g.stroke(); }
+  return new THREE.CanvasTexture(c); })();
+const warpObjs = C.warps.map(w => { const m = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshBasicMaterial({ map: warpTex, color: 0x8a6cff, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.set(w.x, w.y + .02, w.z); scene.add(m); return m; });
+// 影
+const shadeObjs = shades.map(() => { const g = new THREE.Group(), black = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .88 });
+  const body = new THREE.Mesh(new THREE.ConeGeometry(.42, 1.6, 12, 1, true), black); body.position.y = .8; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(.24, 12, 10), black); head.position.y = 1.62; g.add(head);
+  const eyeM = new THREE.MeshBasicMaterial({ color: 0xff5a32 }); [-.08, .08].forEach(x => { const e = new THREE.Mesh(new THREE.SphereGeometry(.03, 6, 6), eyeM); e.position.set(x, 1.66, -.21); g.add(e); });
+  const fog = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex(), color: 0x000000, transparent: true, opacity: .7, depthWrite: false })); fog.scale.set(2.4, 2.8, 1); fog.position.y = 1; g.add(fog);
+  scene.add(g); return g; });
+let darkF = 0, darkWas = false;
 // 突風の流れ
 const windFx = C.winds.map(w => { const r = mulberry32(Math.floor(w.x0)), p = []; for (let i = 0; i < 90; i++) p.push(w.x0 + r() * (w.x1 - w.x0), w.y0 + 2 + r() * 3.5, w.z0 + r() * (w.z1 - w.z0));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
@@ -597,6 +744,8 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem('maze1.' +
 function showZone() { const z = C.cps[S.cp]; $('zone').firstChild.textContent = z.name; $('zone').lastChild.textContent = ZONES[z.zone].sub; }
 function onCp(i) { paintCps(); showZone(); say(i && C.cps[i].zone !== C.cps[i - 1].zone ? C.cps[i].name.replace('　', '「') + '」' : '標に触れた'); store.set('save', { cp: S.cp, time: S.time, falls: S.falls }); }
 function onFall() { say('落ちた。標へ戻る'); }
+function onHurt(m) { say(m); }
+function onWarp() { say('──どこかへ飛ばされた'); }
 function onClear() {
   playing = false; if (document.pointerLockElement) document.exitPointerLock();
   const best = store.get('best'); if (!best || S.time < best) store.set('best', S.time); store.set('save', null);
@@ -662,10 +811,20 @@ function frame(now) {
   for (const o of dynMesh) { const b = o.b; let y = b.c[1], sx = 0;
     if (b.kind === 'crumble' && b.trig) { const el = S.t - b.trig; if (el < .6) sx = Math.sin(el * 90) * .05 * el / .6; else if (el < 4.6) y -= (el - .6) * (el - .6) * 6; }
     o.m.visible = !(b.kind === 'crumble' && b.trig && S.t - b.trig > 2.5); o.m.position.set(b.c[0] + sx, y, b.c[2]);
+    if (b.kind === 'mwall') { y = b.c[1] - (1 - b.k) * (b.h[1] * 2 + .05); o.m.visible = b.k > .02; }
+    if (b.kind === 'gate') { o.lift = (o.lift || 0) + ((b.active ? 0 : 1) - (o.lift || 0)) * Math.min(1, dt * 8); y = b.c[1] + o.lift * 4.1; }
+    if (b.kind === 'trap' && b.trig) { const el = S.t - b.trig; if (el < .3) y -= el * .15; else { y -= .05 + (el - .3) * (el - .3) * 6; o.m.visible = el < 2.3; } }
     if (b.kind === 'ghost') { const d = Math.hypot(b.c[0] - P.x, b.c[2] - P.z, b.max[1] - P.y); const a = Math.max(0, Math.min(1, (4.2 - d) / 2.2)); o.m.material.opacity = a * .75; o.m.visible = a > .01; o.m.children[0].visible = a > .3; }
     if (b.kind === 'blink') { const on = blinkOn(b, S.t), soon = on && !blinkOn(b, S.t + .45); o.m.material.opacity = on ? (soon ? (Math.sin(now * .05) > 0 ? .9 : .25) : .95) : .07; o.m.children[0].visible = on; } }
   MAT.belt.map.offset.x += -4.2 / TS.belt * dt * (playing ? 1 : 0);
   windFx.forEach(o => { const on = windOn(o.w, S.t); o.op += ((on ? .55 : 0) - o.op) * Math.min(1, dt * 6); o.pts.material.opacity = o.op; if (on) { const a = o.pts.geometry.attributes.position; for (let i = 0; i < a.count; i++) { let z = a.getZ(i) + o.w.dir[1] * 14 * dt; if (z > o.w.z1) z = o.w.z0; if (z < o.w.z0) z = o.w.z1; a.setZ(i, z); } a.needsUpdate = true; } });
+  spikeObjs.forEach(o => { const st = spikeState(o.sp, S.t), h = st === 1 ? 0 : st > 0 ? -.4 : -.6; o.h += (h - o.h) * Math.min(1, dt * (st === 1 ? 30 : 8)); o.m.position.y = o.sp.y + o.h; });
+  warpObjs.forEach((m, i) => { m.material.opacity = .4 + Math.sin(now * .003 + i) * .15; m.rotation.z = now * .0004; });
+  shadeObjs.forEach((g, i) => { const sh = shades[i]; g.position.set(sh.x, sh.y + Math.sin(now * .002 + i) * .08, sh.z); g.rotation.y = Math.atan2(P.x - sh.x, P.z - sh.z) + Math.PI; g.children[0].material.opacity = .88 - sh.flinch * .5; });
+  { const inDark = C.darks.some(d => P.x > d.x0 && P.x < d.x1 && P.z > d.z0 && P.z < d.z1 && P.y > d.y0 && P.y < d.y1);
+    if (inDark && !darkWas && playing) say('ランタンの火が弱まった'); darkWas = inDark;
+    darkF += ((inDark ? 1 : 0) - darkF) * Math.min(1, dt * 2); lantern.intensity *= 1 - .85 * darkF; lantern.distance = 13 - 8 * darkF; scene.fog.density = fogD + .06 * darkF;
+    hand.lan.halo.material.opacity *= 1 - .7 * darkF; hand.lan.flame.scale.multiplyScalar(1 - .5 * darkF); }
   S.kick = Math.max(0, S.kick - dt * 3); padRings.forEach(r => { r.scale.setScalar(1 + S.kick * .4); r.material.color.setHSL(.06, 1, .45 + Math.sin(now * .004) * .08); });
   lampObjs.forEach(o => { const f = .9 + Math.sin(now * .007 + o.ph) * .06 + Math.sin(now * .023 + o.ph) * .04; o.s.scale.set(3.2 * f, 3.2 * f, 1); });
   goalG.userData.ring.rotation.y = now * .0006;
@@ -673,7 +832,7 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 // 自動テスト用
-window.__g = { C, P, S, B, step, mvPos, blinkOn, windOn, respawn, near, consts: { R, H, STEP, RUN, JUMP, G, PADV }, begin, setPlaying: v => playing = v };
+window.__g = { C, P, S, B, step, mvPos, blinkOn, windOn, spikeState, shades, respawn, near, consts: { R, H, STEP, RUN, JUMP, G, PADV }, begin, setPlaying: v => playing = v };
 </script>
 </body>
 </html>
