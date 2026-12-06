@@ -36,17 +36,6 @@ button:hover{border-color:var(--gold);color:#e0d6c2}
 button.main{border-color:var(--gold);color:#e3d3ac}
 .res{margin:6px 0 20px;display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:14px}
 .res span{color:var(--mute)}
-#touch{position:fixed;inset:0;display:none;z-index:2}
-body.touch #touch{display:block}
-body.touch #cross{display:none}
-#stick{position:absolute;left:0;top:0;width:50%;height:100%}
-#look{position:absolute;right:0;top:0;width:50%;height:100%}
-#knob{position:absolute;width:110px;height:110px;margin:-55px 0 0 -55px;border:1px solid #ffffff22;border-radius:50%;display:none;pointer-events:none}
-#knob i{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#ffffff1c}
-.tb{position:absolute;width:76px;height:76px;border-radius:50%;border:1px solid #ffffff2a;background:#0008;color:var(--ink);font-family:'Shippori Mincho B1',serif;font-size:20px;display:flex;align-items:center;justify-content:center;letter-spacing:0}
-#tJump{right:26px;bottom:34px}
-#tBack{right:118px;bottom:24px;width:52px;height:52px;font-size:14px}
-#tPause{right:18px;top:64px;width:44px;height:44px;font-size:13px}
 </style>
 </head>
 <body>
@@ -56,15 +45,13 @@ body.touch #cross{display:none}
   <div id="cross"></div>
   <div id="msg"></div>
 </div>
-<div id="touch"><div id="stick"></div><div id="look"></div><div id="knob"><i></i></div>
-  <div class="tb" id="tJump">跳</div><div class="tb" id="tBack">戻</div><div class="tb" id="tPause">止</div></div>
 
 <div class="ov" id="title"><div class="card">
   <h1>maze.1</h1>
   <h2>奈 落 の 大 迷 宮</h2>
   <p>霧の迷宮を抜け、奈落の飛び石を渡り、崩れる橋と大塔を越えて、天空回廊の果ての灯台へ至れ。<br>道は一つではない。灯りが出口とは限らない。落ちれば最後に触れた標へ戻る。</p>
   <div class="keys">
-    <span><kbd>マウスを動かす</kbd></span><span>見回す・向きを変える</span>
+    <span><kbd>マウスを動かす</kbd></span><span>見回す・向きを変える（マウスが固定されない画面では、カーソルを左右の端へ寄せるほど速く回る）</span>
     <span><kbd>左ボタン</kbd></span><span>押している間、前へ進む</span>
     <span><kbd>右ボタン</kbd></span><span>跳ぶ（進みながら押せば遠くへ跳ぶ）</span>
     <span><kbd>ホイール押し込み</kbd></span><span>最後の標へ戻る</span>
@@ -428,35 +415,24 @@ const goalG = new THREE.Group(); goalG.position.set(C.goal.x, C.goal.y, C.goal.z
 // ================= 入力・画面 =================
 const $ = id => document.getElementById(id);
 const keys = {}, inp = { fwd: 0, strafe: 0, jump: false };
-let playing = false, jumpQ = false, touchMove = { x: 0, y: 0 };
-addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') { jumpQ = true; e.preventDefault(); } if (e.code === 'KeyR' && playing) { respawn(); say('標へ戻った'); } });
+let playing = false, jumpQ = false, cur = null; // cur: マウスを固定できないときのカーソル位置（-1〜1）
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') { jumpQ = true; e.preventDefault(); } if (e.code === 'Escape' && playing && !locked()) pause(); if (e.code === 'KeyR' && playing) { respawn(); say('標へ戻った'); } });
 addEventListener('keyup', e => { keys[e.code] = false; });
-const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0; if (isTouch) document.body.classList.add('touch');
-renderer.domElement.addEventListener('click', () => { if (playing && !isTouch && document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock(); });
+function lockMouse() { try { const r = renderer.domElement.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } }
+renderer.domElement.addEventListener('click', () => { if (playing && !locked()) lockMouse(); });
 let mL = false;
 const locked = () => document.pointerLockElement === renderer.domElement;
-addEventListener('mousedown', e => { if (!playing || !locked()) return;
+addEventListener('mousedown', e => { if (!playing || e.target.closest('.ov')) return;
   if (e.button === 0) mL = true;
   if (e.button === 2) jumpQ = true;
   if (e.button === 1) { respawn(); say('標へ戻った'); }
   e.preventDefault(); });
 addEventListener('mouseup', e => { if (e.button === 0) mL = false; });
 addEventListener('contextmenu', e => e.preventDefault());
-addEventListener('blur', () => { mL = false; });
-addEventListener('mousemove', e => { if (document.pointerLockElement === renderer.domElement) { P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022)); } });
-document.addEventListener('pointerlockchange', () => { if (!locked()) mL = false; if (!document.pointerLockElement && playing && !S.cleared && !isTouch) pause(); });
-{ // タッチ：左で移動、右で視点
-  const knob = $('knob'); let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
-  $('stick').addEventListener('touchstart', e => { const t = e.changedTouches[0]; sid = t.identifier; sx = t.clientX; sy = t.clientY; knob.style.display = 'block'; knob.style.left = sx + 'px'; knob.style.top = sy + 'px'; e.preventDefault(); }, { passive: false });
-  $('look').addEventListener('touchstart', e => { const t = e.changedTouches[0]; lid = t.identifier; lx = t.clientX; ly = t.clientY; e.preventDefault(); }, { passive: false });
-  addEventListener('touchmove', e => { for (const t of e.changedTouches) {
-    if (t.identifier === sid) { const dx = t.clientX - sx, dy = t.clientY - sy, d = Math.hypot(dx, dy), m = Math.min(1, d / 50); touchMove = { x: d ? dx / d * m : 0, y: d ? -dy / d * m : 0 }; knob.firstChild.style.transform = `translate(${dx / d * Math.min(d, 40) || 0}px,${dy / d * Math.min(d, 40) || 0}px)`; }
-    if (t.identifier === lid) { P.yaw -= (t.clientX - lx) * .006; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - (t.clientY - ly) * .006)); lx = t.clientX; ly = t.clientY; } } }, { passive: false });
-  addEventListener('touchend', e => { for (const t of e.changedTouches) { if (t.identifier === sid) { sid = null; touchMove = { x: 0, y: 0 }; knob.style.display = 'none'; } if (t.identifier === lid) lid = null; } });
-  $('tJump').addEventListener('touchstart', e => { jumpQ = true; e.preventDefault(); e.stopPropagation(); }, { passive: false });
-  $('tBack').addEventListener('touchstart', e => { respawn(); say('標へ戻った'); e.preventDefault(); e.stopPropagation(); }, { passive: false });
-  $('tPause').addEventListener('touchstart', e => { pause(); e.preventDefault(); e.stopPropagation(); }, { passive: false });
-}
+addEventListener('blur', () => { mL = false; cur = null; });
+document.addEventListener('mouseleave', () => { cur = null; mL = false; });
+addEventListener('mousemove', e => { if (!locked()) cur = { x: e.clientX / innerWidth * 2 - 1, y: e.clientY / innerHeight * 2 - 1 }; if (document.pointerLockElement === renderer.domElement) { P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022)); } });
+document.addEventListener('pointerlockchange', () => { if (!locked()) mL = false; if (!document.pointerLockElement && playing && !S.cleared) pause(); });
 let msgT = 0; function say(t) { const m = $('msg'); m.textContent = t; m.classList.add('on'); clearTimeout(msgT); msgT = setTimeout(() => m.classList.remove('on'), 2600); }
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('maze1.' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('maze1.' + k, JSON.stringify(v)); } catch (e) { } } };
 function showZone() { const z = C.cps[S.cp]; $('zone').firstChild.textContent = z.name; $('zone').lastChild.textContent = ZONES[z.zone].sub; }
@@ -471,14 +447,14 @@ const fmt = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`
 function begin(save) {
   S.cp = save ? save.cp : 0; S.time = save ? save.time : 0; S.falls = save ? save.falls : 0; S.cleared = false;
   respawn(); paintCps(); showZone(); ['title', 'pause', 'clear'].forEach(id => $(id).classList.add('hide')); playing = true;
-  if (!isTouch) renderer.domElement.requestPointerLock();
+  lockMouse();
   say(C.cps[S.cp].name.replace('　', '「') + '」');
 }
 function pause() { if (!playing) return; playing = false; $('pzone').textContent = C.cps[S.cp].name; $('pause').classList.remove('hide'); }
 $('startBtn').onclick = () => begin(null);
 $('contBtn').onclick = () => begin(store.get('save'));
 if (store.get('save')) $('contBtn').style.display = '';
-$('resumeBtn').onclick = () => { $('pause').classList.add('hide'); playing = true; if (!isTouch) renderer.domElement.requestPointerLock(); };
+$('resumeBtn').onclick = () => { $('pause').classList.add('hide'); playing = true; lockMouse(); };
 $('backBtn').onclick = () => { respawn(); $('resumeBtn').onclick(); };
 $('restartBtn').onclick = () => { store.set('save', null); begin(null); };
 $('againBtn').onclick = () => begin(null);
@@ -491,9 +467,14 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000); last = now;
   if (playing) {
-    inp.fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touchMove.y + (mL ? 1 : 0);
+    inp.fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + (mL ? 1 : 0);
     inp.fwd = Math.max(-1, Math.min(1, inp.fwd));
-    inp.strafe = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + touchMove.x;
+    inp.strafe = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+    if (!locked() && cur) { // 固定できないとき：カーソルを端へ寄せた分だけ向きを変える
+      const dz = v => Math.sign(v) * Math.max(0, Math.abs(v) - .18) / .82;
+      P.yaw -= dz(cur.x) * Math.abs(dz(cur.x)) * dt * 3.2 + dz(cur.x) * dt * .6;
+      P.pitch += (-cur.y * .9 - P.pitch) * Math.min(1, dt * 4);
+    }
     if (keys.ArrowLeft) P.yaw += dt * 2.4; if (keys.ArrowRight) P.yaw -= dt * 2.4;
     acc += dt; const h = 1 / 120;
     while (acc >= h) { inp.jump = jumpQ; jumpQ = false; step(h, inp); acc -= h; if (!playing) break; }
