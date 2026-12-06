@@ -762,7 +762,13 @@ const cpObjs = C.cps.map((c, i) => {
   const col = new THREE.Mesh(new THREE.CylinderGeometry(.08, .08, 5, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x5c6a72, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false })); col.position.y = 2.5; g.add(col);
   scene.add(g); return { ring, col };
 });
-function paintCps() { cpObjs.forEach((o, i) => { const on = i <= S.cp; o.ring.material.color.set(on ? 0xc29a48 : 0x5c6a72); o.col.material.color.set(on ? 0xc29a48 : 0x5c6a72); }); }
+// 次の標に立つ光の柱（灯台の柱より細く、青白い）
+const nextBeam = (() => { const g = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.CylinderGeometry(.55, .55, 400, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0x9cc2ff, transparent: true, opacity: .12, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(.16, .16, 400, 10, 1, true), new THREE.MeshBasicMaterial({ color: 0xd8e6ff, transparent: true, opacity: .35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  outer.position.y = core.position.y = 200; g.add(outer, core); g.userData = { outer, core }; scene.add(g); return g; })();
+function placeBeam() { const n = C.cps[S.cp + 1]; nextBeam.visible = !!n; if (n) nextBeam.position.set(n.x, n.y, n.z); }
+function paintCps() { placeBeam(); cpObjs.forEach((o, i) => { const on = i <= S.cp; o.ring.material.color.set(on ? 0xc29a48 : 0x5c6a72); o.col.material.color.set(on ? 0xc29a48 : 0x5c6a72); }); }
 // 灯台（どこからでも見える光の柱）
 const goalG = new THREE.Group(); goalG.position.set(C.goal.x, C.goal.y, C.goal.z); scene.add(goalG);
 { const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, .12, 10, 48), new THREE.MeshBasicMaterial({ color: 0xe0b86a })); ring.position.y = 1.9; goalG.add(ring); goalG.userData.ring = ring;
@@ -1106,6 +1112,8 @@ function frame(now) {
   S.kick = Math.max(0, S.kick - dt * 3); padRings.forEach(r => { r.scale.setScalar(1 + S.kick * .4); r.material.color.setHSL(.06, 1, .45 + Math.sin(now * .004) * .08); });
   lampObjs.forEach(o => { const f = .9 + Math.sin(now * .007 + o.ph) * .06 + Math.sin(now * .023 + o.ph) * .04; o.s.scale.set(3.2 * f, 3.2 * f, 1); });
   goalG.userData.ring.rotation.y = now * .0006;
+  if (nextBeam.visible) { const f = .8 + Math.sin(now * .003) * .2, d = Math.hypot(nextBeam.position.x - P.x, nextBeam.position.z - P.z), w = Math.max(1, d / 22); // 遠くても細くなりすぎないよう太らせる
+    nextBeam.scale.set(w, 1, w); nextBeam.userData.outer.material.opacity = .2 * f; nextBeam.userData.core.material.opacity = .5 * f; }
   renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
