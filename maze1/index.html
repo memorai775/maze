@@ -64,6 +64,7 @@ body.touch #cross{display:none}
 @media (max-width:700px),(max-height:500px){#zone{font-size:14px}#zone small{display:none}#stat b{font-size:17px}.card{padding:22px 20px 18px}.card h1{font-size:34px!important}.card .keys{display:none}}
 .tonly{display:none;margin-bottom:12px}
 @media (pointer:coarse){.tonly{display:block}}
+.duo .note a{color:var(--gold2)}
 </style>
 </head>
 <body>
@@ -97,7 +98,7 @@ body.touch #cross{display:none}
 </div></div>
 <div class="ov hide" id="wait"><div class="card">
   <h1 style="font-size:28px" id="waitHead">相方を待つ</h1><h2>部 屋 の コ ー ド</h2>
-  <div class="code" id="codeShow"></div>
+  <div class="code" id="codeShow"></div><p class="note2" id="waitKind"></p>
   <p>仲間はこのページを開き、このコードを入れて「入る」。最大 8 人。<br>時計と仕掛けは全員で共通、標と落下は各自。全員が灯台に着いたら踏破。</p>
   <div class="who" id="waitList"></div><p class="note2" id="waitNote"></p>
   <div class="btns" style="margin-top:18px"><button class="main" id="goBtn">始める</button><button id="copyBtn">コードをコピー</button><button id="waitLeave">やめる</button></div>
@@ -844,7 +845,8 @@ function makeAvatar() {
 }
 // 仲間のランタンの灯りは近い 3 人ぶんだけ（明かりを増やしすぎると重くなる）
 const mateLights = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffb469, 0, 11, 1.6); scene.add(l); return l; });
-let roomNS = null;
+let roomNS = null, NETKIND = '';
+const WEB_URL = 'https://memorai775.github.io/maze/maze1/';
 const num = (v, d = 0) => typeof v === 'number' && isFinite(v) ? v : d;
 const r2 = v => Math.round(v * 100) / 100;
 function netErr(t) { $('netErr').textContent = t; }
@@ -886,26 +888,36 @@ async function peerRoom() {
   }) };
 }
 (async () => {
-  try { roomNS = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { roomNS = null; }
-  if (!roomNS) try { roomNS = await peerRoom(); } catch (e) { roomNS = null; }
-  if (!roomNS) { $('netNote').textContent = 'この画面ではオンライン機能が使えない。一人で遊べる。'; return; }
+  // claude.ai の画面の中ではブラウザ同士の直接通信が禁じられているので、claude.ai の部屋機能だけを使う
+  const inClaude = !!(window.claude && typeof window.claude.use === 'function');
+  if (inClaude) { try { roomNS = await window.claude.use('room'); } catch (e) { roomNS = null; } }
+  else { try { roomNS = await peerRoom(); } catch (e) { roomNS = null; } }
+  NETKIND = inClaude ? 'claude.ai 版' : 'ウェブ版';
+  const note = $('netNote'); note.textContent = '';
+  const webLink = t => { const a = document.createElement('a'); a.href = WEB_URL; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t; return a; };
+  if (!roomNS) {
+    if (inClaude) note.append('この画面では、みんなで遊ぶ機能が使えない（共有のされ方によっては使えない）。ウェブ版なら、リンクを開くだけで誰とでも遊べる：', webLink('ウェブ版を開く'));
+    else note.textContent = 'この画面ではオンライン機能が使えない。一人で遊べる。';
+    return;
+  }
   $('createBtn').disabled = $('joinBtn').disabled = false;
-  $('netNote').textContent = '一人が「部屋を作る」でコードを出し、ほかの人はそのコードを入れて「入る」。最大 8 人。始まったあとからでも入れる。';
+  note.append(`一人が「部屋を作る」でコードを出し、ほかの人はそのコードを入れて「入る」。最大 8 人。始まったあとからでも入れる。いまは${NETKIND}。claude.ai 版とウェブ版の人どうしは同じ部屋に入れない。`);
+  if (inClaude) note.append('組織の外の人と遊ぶときは', webLink('ウェブ版'), 'で。');
 })();
 function newCode() { const a = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
 async function joinRoom(code, role) {
   if (net || !roomNS) return;
   netErr(''); $('createBtn').disabled = $('joinBtn').disabled = true;
   let r; try { r = roomNS.peerjs ? await roomNS.join('maze1-' + code, role) : await roomNS.join('maze1-' + code); }
-  catch (e) { const c = e && e.code; netErr(c === 'peer-unavailable' ? 'その部屋が見つからない。コードを確かめる。' : c === 'unavailable-id' ? 'そのコードは使われていた。もう一度「部屋を作る」。' : c === 'browser-incompatible' ? 'このブラウザではみんなで遊ぶ機能が使えない。' : '部屋に入れなかった。少し待ってもう一度。'); $('createBtn').disabled = $('joinBtn').disabled = false; return; }
+  catch (e) { const c = e && e.code; netErr(c === 'peer-unavailable' ? 'その部屋が見つからない。コードと、部屋を作った人も' + NETKIND + 'で開いているかを確かめる。' : c === 'unavailable-id' ? 'そのコードは使われていた。もう一度「部屋を作る」。' : c === 'browser-incompatible' ? 'このブラウザではみんなで遊ぶ機能が使えない。' : '部屋に入れなかった（' + (c || '不明') + '）。少し待ってもう一度。'); $('createBtn').disabled = $('joinBtn').disabled = false; return; }
   net = { r, host: role === 0, code, seq: 0, evOut: [], sh: null, off: 0, offOk: role === 0, t0: 0, started: false, slots: role === 0 ? {} : null, slot: role === 0 ? 0 : -1, hostPeer: null, me: null, alone: false, done: false, joinedAt: performance.now(), sendT: 0 };
   r.onPeers(onPeersNet, () => { if (net && net.r === r) { say('通信が切れた'); net.alone = true; net.host = true; } });
   $('title').classList.add('hide'); $('wait').classList.remove('hide');
-  $('codeShow').textContent = code; $('goBtn').style.display = net.host ? '' : 'none';
+  $('codeShow').textContent = code; $('waitKind').textContent = NETKIND + 'の部屋。仲間も' + NETKIND + 'で開く。'; $('goBtn').style.display = net.host ? '' : 'none';
   $('waitHead').textContent = net.host ? '仲間を待つ' : '部屋に入っている…';
   $('waitNote').textContent = net.host ? 'そろったら「始める」。一人でも始められる。あとから来た人は途中から加わる。' : '部屋を作った人が始めるのを待つ。';
   paintWait(); sendNet(true);
-  if (!net.host) setTimeout(() => { if (net && !net.host && net.slot < 0 && !net.started) { backToTitle(); netErr(net.hostPeer ? 'その部屋はもう 8 人そろっている。' : 'その部屋が見つからない。コードを確かめる。'); } }, 8000);
+  if (!net.host) setTimeout(() => { if (net && !net.host && net.slot < 0 && !net.started) { backToTitle(); netErr(net.hostPeer ? 'その部屋はもう 8 人そろっている。' : 'その部屋が見つからない。コードと、部屋を作った人と同じ版（' + NETKIND + '）で開いているかを確かめる。'); } }, 8000);
 }
 function clearMates() { for (const m of MATES.values()) m.av.dispose(); MATES.clear(); mateLights.forEach(l => l.intensity = 0); }
 function leaveNet() {
