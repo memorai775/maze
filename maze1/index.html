@@ -77,11 +77,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 // ================= コース生成（描画と無関係。自動テストからも使う） =================
 function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const ZONES = [
-  { name: '第一区　霧の迷宮', sub: '袋小路が多い。灯りに惑わされるな', fog: .042 },
-  { name: '第二区　奈落の飛び石', sub: '脇道は行き止まり。本道を見極めよ', fog: .02 },
-  { name: '第三区　崩落橋', sub: '細い梁・崩れる床・可動床・昇降台', fog: .019 },
-  { name: '第四区　大塔', sub: '外壁の足場を螺旋に登る', fog: .014 },
-  { name: '第五区　天空回廊', sub: '灯台は見えている。道は見えない', fog: .034 },
+  { name: '第一区　霧の迷宮', sub: '袋小路が多い。灯りに惑わされるな', fog: .05 },
+  { name: '第二区　奈落の飛び石', sub: '脇道は行き止まり。本道を見極めよ', fog: .027 },
+  { name: '第三区　崩落橋', sub: '細い梁・崩れる床・可動床・昇降台', fog: .025 },
+  { name: '第四区　大塔', sub: '外壁の足場を螺旋に登る', fog: .02 },
+  { name: '第五区　天空回廊', sub: '灯台は見えている。道は見えない', fog: .04 },
 ];
 function easeIO(x) { return x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2; }
 function mvPos(b, t) {
@@ -332,14 +332,14 @@ function respawn() { const c = C.cps[S.cp]; P.x = c.x; P.y = c.y + .01; P.z = c.
 // ================= 描画 =================
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.45;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
 document.body.prepend(renderer.domElement);
-const scene = new THREE.Scene(); const SKY = new THREE.Color(0x11161b); scene.background = SKY;
-scene.fog = new THREE.FogExp2(0x11161b, .035);
+const scene = new THREE.Scene(); const SKY = new THREE.Color(0x0c1014); scene.background = SKY;
+scene.fog = new THREE.FogExp2(0x0c1014, .035);
 const camera = new THREE.PerspectiveCamera(74, innerWidth / innerHeight, .05, 900);
-scene.add(new THREE.HemisphereLight(0x7a8a9a, 0x2a2620, 1.7));
-const moon = new THREE.DirectionalLight(0xaabbd0, 1.4); moon.position.set(-60, 120, -40); scene.add(moon);
-const lantern = new THREE.PointLight(0xffb469, 14, 30, 1.2); scene.add(lantern);
+scene.add(new THREE.HemisphereLight(0x6a7a8a, 0x1c1a16, .7));
+const moon = new THREE.DirectionalLight(0xaabbd0, .55); moon.position.set(-60, 120, -40); scene.add(moon);
+const lantern = new THREE.PointLight(0xffb469, 22, 19, 1.5); scene.add(lantern);
 
 function tex(kind, base) {
   const r = mulberry32(kind.length * 977 + 13), c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
@@ -354,6 +354,94 @@ function tex(kind, base) {
   if (kind === 'metal') { g.lineWidth = 2; g.strokeStyle = 'rgba(0,0,0,.5)'; g.strokeRect(6, 6, 244, 244); for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) { g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.arc(20 + i * 72, 20 + k * 72, 4, 0, 7); g.fill(); } }
   if (kind === 'rock') { for (let i = 0; i < 26; i++) { g.strokeStyle = `rgba(0,0,0,${.2 + r() * .3})`; g.lineWidth = 1 + r() * 2; let x = r() * 256, y = r() * 256; g.beginPath(); g.moveTo(x, y); g.lineTo(x + r() * 60 - 30, y + r() * 60 - 30); g.stroke(); } }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function gradTex() {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 128; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#000'); gr.addColorStop(1, '#fff'); g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+  return new THREE.CanvasTexture(c);
+}
+// ---------- ハリケーンランタン（灯油式。真鍮のタンク・ガラスのほや・針金の枠・持ち手） ----------
+function haloTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,214,150,1)'); gr.addColorStop(.18, 'rgba(255,170,80,.55)'); gr.addColorStop(.5, 'rgba(255,120,40,.12)'); gr.addColorStop(1, 'rgba(255,100,30,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+}
+const LAN = (() => {
+  const v = (x, y) => new THREE.Vector2(x, y);
+  const lathe = (pts, seg = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => v(x, y)), seg);
+  // 使い込んだ真鍮と、すすけた鉄
+  const brass = new THREE.MeshStandardMaterial({ color: 0x9c7a3c, metalness: .92, roughness: .38 });
+  const tin = new THREE.MeshStandardMaterial({ color: 0x2f2b27, metalness: .75, roughness: .55 });
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0xfff1dc, metalness: 0, roughness: .06, transparent: true, opacity: .22, clearcoat: 1, clearcoatRoughness: .05, emissive: 0xff9a40, emissiveIntensity: .18, side: THREE.DoubleSide, depthWrite: false });
+  const soot = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: .35, alphaMap: gradTex(), side: THREE.DoubleSide, depthWrite: false });
+  const flameO = new THREE.MeshBasicMaterial({ color: 0xff8a2a, transparent: true, opacity: .85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const flameI = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const flameB = new THREE.MeshBasicMaterial({ color: 0x3a6cff, transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const halo = new THREE.SpriteMaterial({ map: haloTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false });
+  const globePts = [[.03, .092], [.044, .1], [.056, .122], [.062, .15], [.058, .178], [.046, .2], [.032, .214]];
+  const geo = {
+    fount: lathe([[0, 0], [.066, 0], [.074, .006], [.079, .022], [.079, .036], [.074, .05], [.06, .064], [.04, .072], [.03, .074], [0, .074]]),
+    rim: new THREE.TorusGeometry(.077, .004, 8, 32),
+    collar: lathe([[.03, .074], [.034, .078], [.034, .09], [.028, .094], [0, .094]], 20),
+    globe: lathe(globePts, 32),
+    sootG: lathe([[.046, .2], [.032, .214], [.02, .222]], 24),
+    cap: lathe([[.028, .214], [.04, .216], [.05, .224], [.052, .232], [.046, .242], [.03, .25], [.022, .252], [.022, .266], [.016, .272], [.004, .276], [0, .276]], 28),
+    flame: lathe([[0, 0], [.0055, .003], [.0085, .011], [.0082, .021], [.0055, .032], [.0025, .041], [0, .048]], 16),
+    wick: new THREE.BoxGeometry(.016, .006, .003),
+    bail: new THREE.TorusGeometry(.088, .0024, 6, 40, Math.PI),
+    grip: new THREE.CylinderGeometry(.006, .006, .04, 10),
+  };
+  // 針金の枠：ほやの形に沿って4本
+  geo.guards = [0, 1, 2, 3].map(k => {
+    const a = k * Math.PI / 2 + Math.PI / 4;
+    const pts = globePts.map(([r, y]) => new THREE.Vector3(Math.cos(a) * (r + .009), y, Math.sin(a) * (r + .009)));
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .0018, 5);
+  });
+  geo.ring = new THREE.TorusGeometry(.071, .0018, 5, 32);
+  // 左右の空気管（タンクから天蓋へ）
+  geo.tubes = [-1, 1].map(sx => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    [.062, .05], [.08, .07], [.086, .1], [.086, .2], [.078, .228], [.05, .238]].map(([x, y]) => new THREE.Vector3(sx * x, y, 0))), 32, .0052, 8));
+  return { brass, tin, glass, soot, flameO, flameI, flameB, halo, geo };
+})();
+// 持ち手の頂点を原点にしたランタン。pivot を揺らすと振り子のように揺れる
+function makeLantern(scale) {
+  const { geo } = LAN, pivot = new THREE.Group(), body = new THREE.Group();
+  body.position.y = -.33; pivot.add(body); pivot.scale.setScalar(scale);
+  const add = (g, m, f) => { const o = new THREE.Mesh(g, m); if (f) f(o); body.add(o); return o; };
+  add(geo.fount, LAN.brass); add(geo.rim, LAN.brass, o => { o.rotation.x = Math.PI / 2; o.position.y = .03; });
+  add(geo.collar, LAN.brass); add(geo.wick, LAN.tin, o => o.position.y = .096);
+  add(geo.cap, LAN.tin);
+  geo.tubes.forEach(g => add(g, LAN.tin));
+  geo.guards.forEach(g => add(g, LAN.tin));
+  for (const y of [.15]) add(geo.ring, LAN.tin, o => { o.rotation.x = Math.PI / 2; o.position.y = y; o.scale.setScalar(.88); });
+  add(geo.bail, LAN.tin, o => { o.position.y = .238; });
+  add(geo.grip, LAN.tin, o => { o.rotation.z = Math.PI / 2; o.position.y = .326; });
+  const flame = new THREE.Group(); flame.position.y = .098; body.add(flame);
+  const fo = new THREE.Mesh(geo.flame, LAN.flameO); flame.add(fo);
+  const fi = new THREE.Mesh(geo.flame, LAN.flameI); fi.scale.set(.55, .62, .55); fi.position.y = .002; flame.add(fi);
+  const fb = new THREE.Mesh(geo.flame, LAN.flameB); fb.scale.set(1.05, .22, 1.05); fb.position.y = -.002; flame.add(fb);
+  const halo = new THREE.Sprite(LAN.halo); halo.scale.setScalar(.34); halo.position.y = .02; flame.add(halo);
+  add(geo.globe, LAN.glass, o => o.renderOrder = 2); add(geo.sootG, LAN.soot, o => o.renderOrder = 3);
+  const anchor = new THREE.Object3D(); anchor.position.y = .02; flame.add(anchor);
+  return { pivot, flame, halo, anchor, swing: { x: 0, z: 0, vx: 0, vz: 0 } };
+}
+// 炎のゆらぎ（自然に見えるよう、周期の違う揺れを重ねる）
+function flicker(t, seed) {
+  return reduce ? 1 : .86 + .08 * Math.sin(t * 9.1 + seed) + .05 * Math.sin(t * 23.7 + seed * 3) + .04 * Math.sin(t * 3.3 + seed * 5) * Math.sin(t * 41 + seed);
+}
+function updateLantern(lan, t, seed, dt, push) {
+  const f = flicker(t, seed);
+  lan.flame.scale.set(1 + (1 - f) * .4, f * 1.05, 1 + (1 - f) * .4);
+  lan.flame.rotation.z = reduce ? 0 : Math.sin(t * 5.7 + seed) * .06 + lan.swing.z * -.6;
+  lan.halo.material.opacity = .75 + (f - .9) * 1.5;
+  // 振り子（push = 体の動きによる揺さぶり）
+  const s = lan.swing, k = 38, d = 3.2;
+  s.vx += (-k * s.x - d * s.vx + (push ? push.x : 0)) * dt; s.vz += (-k * s.z - d * s.vz + (push ? push.z : 0)) * dt;
+  s.x += s.vx * dt; s.z += s.vz * dt;
+  s.x = Math.max(-.6, Math.min(.6, s.x)); s.z = Math.max(-.6, Math.min(.6, s.z));
+  return f;
 }
 const MAT = {
   floor: new THREE.MeshStandardMaterial({ map: tex('flag', '#3b3934'), roughness: .95 }),
@@ -387,6 +475,21 @@ const EDGE = new THREE.LineBasicMaterial({ color: 0x9a8458, transparent: true, o
   const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(edgePos, 3)); scene.add(new THREE.LineSegments(eg, EDGE));
 }
 const dynMesh = dyn.map(b => { const m = new THREE.Mesh(boxGeo(b), MAT[b.kind]); const ep = []; topEdges(b, ep, b.c[0], b.c[1], b.c[2]); const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(ep, 3)); m.add(new THREE.LineSegments(eg, EDGE)); scene.add(m); return { b, m, base: b.c.slice() }; });
+// 手に持つランタン（画面の右下）
+scene.add(camera);
+const hand = (() => {
+  const g = new THREE.Group();
+  const glove = new THREE.MeshStandardMaterial({ color: 0x3a2c22, roughness: .7 });
+  const fist = new THREE.Mesh(new THREE.SphereGeometry(.032, 16, 12), glove); fist.scale.set(1.1, .9, 1.25); fist.position.set(0, .012, .01); g.add(fist);
+  for (let f = 0; f < 4; f++) { const fg = new THREE.Mesh(new THREE.CapsuleGeometry(.0085, .022, 4, 8), glove); fg.rotation.z = Math.PI / 2; fg.position.set(-.026, .004 - f * .001, -.022 + f * .013); g.add(fg); }
+  const dir = new THREE.Vector3(.3, -.2, .5).normalize();
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(.05, .06, .5, 14), new THREE.MeshStandardMaterial({ color: 0x2a2f2c, roughness: .95 }));
+  sleeve.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir); sleeve.position.copy(dir).multiplyScalar(.29); g.add(sleeve);
+  const lan = makeLantern(.78); g.add(lan.pivot);
+  g.position.set(.31, -.06, -.55); camera.add(g);
+  g.traverse(o => { if (o.material) o.material.fog = false; });
+  return { g, lan };
+})();
 // 跳躍台の輪
 const padRings = B.filter(b => b.kind === 'pad').map(b => { const m = new THREE.Mesh(new THREE.TorusGeometry(.62, .06, 8, 32), new THREE.MeshBasicMaterial({ color: 0xff7a32 })); m.rotation.x = Math.PI / 2; m.position.set(b.c[0], b.max[1] + .05, b.c[2]); scene.add(m); return m; });
 // 灯り（偽の灯りは暖色、本物の出口は青白い）
@@ -462,6 +565,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 
 // ================= ループ =================
 respawn(); paintCps(); showZone();
+const lanPrev = { yaw: 0, f: 0, s: 0 };
 let last = performance.now(), acc = 0, bob = 0, fogD = .05, saveT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
@@ -484,8 +588,20 @@ function frame(now) {
   const sp = Math.hypot(P.vx, P.vz); if (P.ground && sp > 1) bob += dt * sp * 1.6;
   camera.position.set(P.x, P.y + EYE + Math.sin(bob * 2) * .035, P.z);
   camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
-  lantern.position.set(P.x + Math.cos(P.yaw) * .35, P.y + 1.25, P.z - Math.sin(P.yaw) * .35);
-  lantern.intensity = 13.5 + Math.sin(now * .013) * .4 + Math.sin(now * .031) * .3;
+  { // 手に持ったランタン：歩くと前後、曲がると左右に揺れる
+    const vy = P.vy, dyaw = Math.atan2(Math.sin(P.yaw - lanPrev.yaw), Math.cos(P.yaw - lanPrev.yaw));
+    const fwdV = -(P.vx * Math.sin(P.yaw) + P.vz * Math.cos(P.yaw)), sideV = P.vx * Math.cos(P.yaw) - P.vz * Math.sin(P.yaw), d = Math.max(dt, 1e-3);
+    const stepS = P.ground && sp > 1 ? Math.sin(bob * 2) : 0;
+    const push = reduce ? null : { x: Math.max(-40, Math.min(40, -(fwdV - lanPrev.f) / d * 1.4)) + stepS * 2.2 + (P.ground ? 0 : -vy * .8), z: Math.max(-40, Math.min(40, (sideV - lanPrev.s) / d * 1.4 + dyaw / d * 2.5)) };
+    lanPrev.yaw = P.yaw; lanPrev.f = fwdV; lanPrev.s = sideV;
+    const f = updateLantern(hand.lan, now / 1000, 1.3, dt, push), s = hand.lan.swing;
+    hand.lan.pivot.rotation.set(s.x * .8, 0, s.z * .8);
+    hand.g.position.y = -.06 + Math.sin(bob * 2) * .012; hand.g.position.x = .31 + Math.sin(bob) * .008;
+    camera.updateMatrixWorld(true);
+    hand.lan.anchor.getWorldPosition(lantern.position);
+    lantern.position.x += -Math.sin(P.yaw) * .3; lantern.position.z += -Math.cos(P.yaw) * .3; lantern.position.y += .05;
+    lantern.intensity = 22 * f;
+  }
   fogD += (ZONES[C.cps[S.cp].zone].fog - fogD) * Math.min(1, dt * 1.5); scene.fog.density = fogD;
   for (const o of dynMesh) { const b = o.b; let y = b.c[1], sx = 0;
     if (b.kind === 'crumble' && b.trig) { const el = S.t - b.trig; if (el < .6) sx = Math.sin(el * 90) * .05 * el / .6; else if (el < 4.6) y -= (el - .6) * (el - .6) * 6; }
