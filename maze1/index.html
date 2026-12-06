@@ -64,10 +64,12 @@ body.touch #cross{display:none}
   <h2>奈 落 の 大 迷 宮</h2>
   <p>霧の迷宮を抜け、奈落の飛び石を渡り、崩れる橋と大塔を越えて、天空回廊の果ての灯台へ至れ。<br>道は一つではない。灯りが出口とは限らない。落ちれば最後に触れた標へ戻る。</p>
   <div class="keys">
-    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>移動（画面をクリックでマウス視点）</span>
-    <span><kbd>Space</kbd></span><span>跳ぶ</span>
-    <span><kbd>R</kbd></span><span>最後の標へ戻る</span>
+    <span><kbd>マウスを動かす</kbd></span><span>見回す・向きを変える</span>
+    <span><kbd>左ボタン</kbd></span><span>押している間、前へ進む</span>
+    <span><kbd>右ボタン</kbd></span><span>跳ぶ（進みながら押せば遠くへ跳ぶ）</span>
+    <span><kbd>ホイール押し込み</kbd></span><span>最後の標へ戻る</span>
     <span><kbd>Esc</kbd></span><span>中断</span>
+    <span></span><span>キーボードの W A S D・Space・R も使える</span>
   </div>
   <div class="btns"><button class="main" id="startBtn">始める</button><button id="contBtn" style="display:none">続きから</button></div>
 </div></div>
@@ -431,8 +433,18 @@ addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Space') 
 addEventListener('keyup', e => { keys[e.code] = false; });
 const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0; if (isTouch) document.body.classList.add('touch');
 renderer.domElement.addEventListener('click', () => { if (playing && !isTouch && document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock(); });
+let mL = false;
+const locked = () => document.pointerLockElement === renderer.domElement;
+addEventListener('mousedown', e => { if (!playing || !locked()) return;
+  if (e.button === 0) mL = true;
+  if (e.button === 2) jumpQ = true;
+  if (e.button === 1) { respawn(); say('標へ戻った'); }
+  e.preventDefault(); });
+addEventListener('mouseup', e => { if (e.button === 0) mL = false; });
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('blur', () => { mL = false; });
 addEventListener('mousemove', e => { if (document.pointerLockElement === renderer.domElement) { P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.45, Math.min(1.45, P.pitch - e.movementY * .0022)); } });
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing && !S.cleared && !isTouch) pause(); });
+document.addEventListener('pointerlockchange', () => { if (!locked()) mL = false; if (!document.pointerLockElement && playing && !S.cleared && !isTouch) pause(); });
 { // タッチ：左で移動、右で視点
   const knob = $('knob'); let sid = null, sx = 0, sy = 0, lid = null, lx = 0, ly = 0;
   $('stick').addEventListener('touchstart', e => { const t = e.changedTouches[0]; sid = t.identifier; sx = t.clientX; sy = t.clientY; knob.style.display = 'block'; knob.style.left = sx + 'px'; knob.style.top = sy + 'px'; e.preventDefault(); }, { passive: false });
@@ -479,7 +491,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.1, (now - last) / 1000); last = now;
   if (playing) {
-    inp.fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touchMove.y;
+    inp.fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touchMove.y + (mL ? 1 : 0);
+    inp.fwd = Math.max(-1, Math.min(1, inp.fwd));
     inp.strafe = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + touchMove.x;
     if (keys.ArrowLeft) P.yaw += dt * 2.4; if (keys.ArrowRight) P.yaw -= dt * 2.4;
     acc += dt; const h = 1 / 120;
